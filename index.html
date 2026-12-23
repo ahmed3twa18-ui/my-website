@@ -336,6 +336,7 @@
     .tab-panel.active { animation: soft-in .28s ease; }
     @keyframes soft-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+    tr.tinted > td { background: var(--rt) !important; }
   </style>
 <base target="_blank">
 </head>
@@ -2052,7 +2053,8 @@
         const rowHtml = (d) => (r, i) => {
           const cells = rowToCells(r);
           const cls = cells[3] === "Collected" ? "chip chip-ok" : "chip chip-bad";
-          return "<tr>" + cells.map((c, idx) => {
+          const rv = d === 2 ? reasonNorm(r.reason) || reasonNorm(r.notCollectedReason) : "";
+          return `<tr${rv ? ` class="tinted" style="--rt:${REASON_COLORS[REASON_OPTIONS.indexOf(rv)]}66"` : ""}>` + cells.map((c, idx) => {
             if (idx === 3) return `<td><span class="${cls}">${esc(c)}</span></td>`;
             if (idx === 5) return routeCell(r, d, i);
             if (d === 2 && idx === 4) return reasonCell(r.reason, "reason", i);
@@ -2101,6 +2103,13 @@
             persistReasons();
           }
           sel.classList.toggle("has", !!sel.value);
+          // repaint the whole row as soon as a reason is picked
+          const tr = sel.closest("tr");
+          const rv = reasonNorm(r.reason) || reasonNorm(r.notCollectedReason);
+          tr.classList.toggle("tinted", !!rv);
+          if (rv) tr.style.setProperty("--rt", REASON_COLORS[REASON_OPTIONS.indexOf(rv)] + "66");
+          tr.querySelectorAll(".route-select").forEach((el) => { el.style.cssText = tint(rv); });
+          tr.querySelectorAll(".reason-select").forEach((el) => { el.style.cssText = tint(reasonNorm(el.value)); });
           if ($("dash2TextView")) $("dash2TextView").textContent = dash2ToTsv();
           saveState();
         }
