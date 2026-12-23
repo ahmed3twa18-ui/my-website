@@ -1221,7 +1221,9 @@
       const ALLOWED_BY_SQUASH = new Map(ALLOWED_ROUTES.map((r) => [routeSquash(r), r]));
       const normalizeRoute = (r) => {
         const t = String(r ?? "").trim();
-        if (/paris\s*warehouse/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        // warehouses whose line is known
+        if (/(paris|king\s*egypt)\s*warehouse/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        if (/(lc\s*waikiki.*|oscaar\s*)warehouse/i.test(t)) return "EG-Primary-VDO-PUS First October";
         if (!t || ROUTE_EXCLUDED_RE.test(t)) return t;
         const exact = ALLOWED_BY_SQUASH.get(routeSquash(t));
         if (exact) return exact;
