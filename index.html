@@ -1945,7 +1945,7 @@
         const hubs = new Map(); // hub -> collected shipments
         c.forEach((r) => { const h = hubOf(r); hubs.set(h, (hubs.get(h) || 0) + num(r.actual)); });
         n.forEach((r) => { const h = hubOf(r); if (!hubs.has(h)) hubs.set(h, 0); });
-        const hubList = [...hubs.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const hubList = [...hubs.entries()].filter(([h]) => !/warehouse|vpu-own/i.test(h) && h !== "Unassigned").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
         const top = hubList[0] || null;
         const low = hubList.length > 1 ? hubList[hubList.length - 1] : null;
         const zones = new Map(); // zone -> distinct sellers collected
@@ -1994,7 +1994,7 @@
           `<div class="sum-tile"><div class="sum-body"><div class="sum-label">${esc(mRatio.label)}</div>` +
           `<div class="ratio-row">${donut}<div><div class="ratio-val">${esc(mRatio.value)}</div><div class="sum-sub">${esc(mRatio.sub)} sellers</div></div></div></div></div>`;
         const sold = dash1Rows, miss = dash2Rows;
-        const hubRows = `<div class="rank-list">` + S.hubs.map(([h, shp], i) => {
+        const hubRows = `<div class="rank-list">` + S.hubs.slice(0, 5).map(([h, shp], i) => {
           const got = sold.filter((r) => hubOf(r) === h), no = miss.filter((r) => hubOf(r) === h);
           const total = got.length + no.length;
           const p = total ? Math.round((got.length / total) * 100) : 0;
