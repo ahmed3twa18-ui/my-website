@@ -337,6 +337,24 @@
     @keyframes soft-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
     tr.tinted > td { background: var(--rt) !important; }
+    .rank-list { display: flex; flex-direction: column; gap: 10px; }
+  .rank-row { border: 1px solid var(--border); border-inline-start: 4px solid var(--border); border-radius: 12px; }
+  .rank-row.r1 { border-inline-start-color: #d4a017; } .rank-row.r2 { border-inline-start-color: #94a3b8; } .rank-row.r3 { border-inline-start-color: #c2703d; }
+  .rank-row > summary { display: grid; grid-template-columns: 46px minmax(220px, 2.4fr) repeat(4, minmax(120px, 1fr)) 110px; gap: 14px; align-items: center; padding: 14px; cursor: pointer; list-style: none; }
+  .rank-row > summary::-webkit-details-marker { display: none; }
+  .rank-row summary > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .rank-row small { font-size: 11px; opacity: .65; }
+  .rank-row summary > .rank-no { width: 40px; height: 40px; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; background: var(--border); }
+  .rank-row.r1 summary > .rank-no { background: #facc15; color: #111827; } .rank-row.r2 summary > .rank-no { background: #cbd5e1; color: #111827; } .rank-row.r3 summary > .rank-no { background: #e8a87c; color: #111827; }
+  .rank-bar { display: block; height: 6px; border-radius: 4px; background: var(--border); overflow: hidden; }
+  .rank-bar i { display: block; height: 100%; background: #0f8a55; }
+  .rank-miss { color: #c2680c; }
+  .rank-row em { font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 20px; width: fit-content; color: #111827; }
+  .st-ok { background: #a7f3d0; } .st-mid { background: #bfdbfe; } .st-wait { background: #fde68a; }
+  .rank-more { font-size: 12px; font-weight: 700; }
+  .rank-detail { padding: 0 16px 12px 74px; font-size: 13px; }
+  .rank-list { overflow-x: auto; }
+  .rank-row { min-width: 900px; }
   </style>
 <base target="_blank">
 </head>
@@ -1929,8 +1947,24 @@
         const ratioTile =
           `<div class="sum-tile"><div class="sum-body"><div class="sum-label">${esc(mRatio.label)}</div>` +
           `<div class="ratio-row">${donut}<div><div class="ratio-val">${esc(mRatio.value)}</div><div class="sum-sub">${esc(mRatio.sub)} sellers</div></div></div></div></div>`;
-        const hubRows = `<div class="col-chart">` + S.hubs.slice(0, 10).map(([h, n]) =>
-          `<div class="col"><b>${n} shp</b><div class="col-track"><i style="height:${w(n, topN)}%"></i></div><span>${esc(h)}</span></div>`).join("") + `</div>`;
+        const sold = dash1Rows, miss = dash2Rows;
+        const hubRows = `<div class="rank-list">` + S.hubs.map(([h, shp], i) => {
+          const got = sold.filter((r) => hubOf(r) === h), no = miss.filter((r) => hubOf(r) === h);
+          const total = got.length + no.length;
+          const p = total ? Math.round((got.length / total) * 100) : 0;
+          const status = !no.length ? ["Completed", "ok"] : got.length ? ["In Progress", "mid"] : ["Pending Collection", "wait"];
+          const names = (rows) => rows.map((r) => esc(en(r.seller))).join("، ") || "—";
+          const type = /Secondary/i.test(h) ? "Secondary Hub" : /Primary/i.test(h) ? "Primary Hub" : "Hub Branch";
+          return `<details class="rank-row r${i + 1}"><summary>` +
+            `<span class="rank-no">#${i + 1}</span>` +
+            `<span class="rank-name"><b>${esc(h)}</b><small>${esc(zoneOf({ hub: h }))} · ${type}</small></span>` +
+            `<span><small>COLLECTED</small><b>${shp} shp</b><span class="rank-bar"><i style="width:${topN ? Math.round((shp / topN) * 100) : 0}%"></i></span></span>` +
+            `<span><small>SELLERS COLLECTED</small><b>${got.length} / ${total}</b><small>${p}% complete</small></span>` +
+            `<span><small>NOT COLLECTED</small><b class="rank-miss">${no.length} Sellers (${total ? 100 - p : 0}%)</b></span>` +
+            `<span><small>STATUS</small><em class="st-${status[1]}">${status[0]}</em></span>` +
+            `<span class="rank-more">View Details ▾</span></summary>` +
+            `<div class="rank-detail"><p><b>Collected:</b> ${names(got)}</p><p><b>Not Collected:</b> ${names(no)}</p></div></details>`;
+        }).join("") + `</div>`;
         el.innerHTML =
           `<div class="sec-head"><h2>Daily Summary</h2><span class="badge">${esc(reportDateValue())}</span></div>` +
           `<div class="sum-tiles">${ratioTile}${tile(mTop, bar(w(topN, topN)))}${tile(mLow, bar(w(lowN, topN)))}${tile(mZone, bar(w(zoneN, S.totals.collected)))}</div>` +
