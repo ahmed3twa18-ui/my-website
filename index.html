@@ -413,6 +413,7 @@
   #fmTableBody td[colspan] { padding: 40px 12px; }
   @media (max-width: 1100px) { .fm3 { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 640px) { .fm3 > .fm-col:last-child > .card:first-child .fm-stack { gap: 6px; } .fm3 .mini-table-shell th, .fm3 .mini-table-shell td { padding: 6px 3px; font-size: 11px; } }
+    select.route-select[data-wh="1"] { border: 2px solid #dc2626; }
   </style>
 <base target="_blank">
 </head>
@@ -1227,6 +1228,7 @@
         if (!t || ROUTE_EXCLUDED_RE.test(t)) return t;
         const exact = ALLOWED_BY_SQUASH.get(routeSquash(t));
         if (exact) return exact;
+        if (/^(first\s*)?october$|^(6|٦)?\s*[أا]كتوبر$/i.test(t)) return "EG-Primary-VDO-PUS First October";
         if (/faisal|فيصل/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
         if (/maadi|معاد[يى]|tagamo|التجمع|تجمع/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
         if (/haram|الهرم|هرم/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
@@ -1331,7 +1333,8 @@
           'Extract FM rows from EACH image in order. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
-          'If the image has a "zone" column (line / area name such as "October"), put its value for that row in "zone", exactly as written; otherwise leave "zone" empty. Never put the seller or warehouse name in "zone". ' +
+          'If a row\'s route is a seller warehouse name (contains "VPU-Own" or "Warehouse"), find which line it belongs to using ANY information in the images: a zone / area / address / hub column, or a group heading above the row. Put that line in "zone", preferably as one of: ' + ALLOWED_ROUTES.join(' | ') + '. ' +
+          'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","zone":"","shipmentCount":0}]].';
 
@@ -2125,7 +2128,7 @@
           else if (!routeSet.has(cur)) opts = `<option value="${esc(cur)}" selected>${esc(cur)}</option>` + opts;
           else opts = pick(opts, cur);
           const changed = r.routeOrig !== undefined && r.route !== r.routeOrig;
-          return `<td><div class="cell-edit"><select style="${d === 2 ? tint(reasonNorm(r.reason) || reasonNorm(r.notCollectedReason)) : ""}" class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
+          return `<td><div class="cell-edit"><select data-wh="${/warehouse|vpu-own/i.test(String(r.route)) ? 1 : 0}" style="${d === 2 ? tint(reasonNorm(r.reason) || reasonNorm(r.notCollectedReason)) : ""}" class="cell-select route-select${changed ? " changed" : ""}" data-d="${d}" data-i="${i}" name="route-${d}-${i}" autocomplete="off" aria-label="Route">${opts}</select>` +
             (changed ? `<button type="button" class="cell-reset" data-d="${d}" data-i="${i}" title="Reset to original route" aria-label="Reset route">↺</button>` : "") + "</div></td>";
         };
         const reasonCell = (val, f, i) => {
