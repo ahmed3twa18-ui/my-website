@@ -397,6 +397,22 @@
   #actSearch { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; }
   .ad-exc { margin: 16px 0 8px; font-size: 14px; }
   @media (max-width: 1100px) { .ad-mid, .ad-texts { grid-template-columns: minmax(0, 1fr); } .ad-actions { margin-inline-start: 0; } }
+    /* FM page: tools row, full-width numbers, then the whole table */
+  .fm3 { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  .fm3 > .fm-col { display: contents; }
+  .fm3 > .fm-col:first-child > .card { order: 1; }
+  .fm3 > .fm-col:last-child > .card:last-child { order: 1; }
+  .fm3 > .fm-col:last-child > .card:first-child { order: 2; grid-column: 1 / -1; }
+  .fm3 > .card { order: 3; grid-column: 1 / -1; min-width: 0; }
+  .fm3 > .fm-col:last-child > .card:first-child .fm-stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fm3 .kpi { text-align: center; }
+  .fm3 .mini-table-shell { max-height: none; height: auto; min-height: 0; overflow: visible; }
+  .fm3 .mini-table-shell table { width: 100%; min-width: 0; }
+  .fm3 .mini-table-shell th { position: static; }
+  .fm3 .mini-table-shell th, .fm3 .mini-table-shell td { white-space: normal; overflow-wrap: anywhere; }
+  #fmTableBody td[colspan] { padding: 40px 12px; }
+  @media (max-width: 1100px) { .fm3 { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) { .fm3 > .fm-col:last-child > .card:first-child .fm-stack { gap: 6px; } .fm3 .mini-table-shell th, .fm3 .mini-table-shell td { padding: 6px 3px; font-size: 11px; } }
   </style>
 <base target="_blank">
 </head>
@@ -1205,9 +1221,12 @@
       const ALLOWED_BY_SQUASH = new Map(ALLOWED_ROUTES.map((r) => [routeSquash(r), r]));
       const normalizeRoute = (r) => {
         const t = String(r ?? "").trim();
+        if (/paris\s*warehouse/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
         if (!t || ROUTE_EXCLUDED_RE.test(t)) return t;
         const exact = ALLOWED_BY_SQUASH.get(routeSquash(t));
         if (exact) return exact;
+        if (/faisal|فيصل/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
+        if (/maadi|معاد[يى]|tagamo|التجمع|تجمع/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
         if (/haram|الهرم|هرم/i.test(t)) return "EG-Primary-VDO-PUS Oscar Faisal";
         if (/nasr|نصر/i.test(t)) return "EG-Primary-VDO-PUS Nasr City-El Maadi";
         if (/نزه|nozha|nozah|nuzha/i.test(t)) return DEFAULT_EXTRA_ROUTE;
@@ -1233,7 +1252,9 @@
           const local = new Map();
           (Array.isArray(list) ? list : []).forEach((item) => {
             const sellerName = String(item?.sellerName ?? item?.seller ?? "").trim();
-            const route = normalizeRoute(String(item?.route ?? item?.zone ?? "").trim().slice(0, 60));
+            const rawRoute = String(item?.route ?? "").trim(), zone = String(item?.zone ?? "").trim();
+            // a warehouse name is not a line name: take the zone written in the data instead
+            const route = normalizeRoute((zone && (!rawRoute || /warehouse|vpu-own/i.test(rawRoute)) ? zone : rawRoute).slice(0, 60));
             const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
             if (!sellerName && !shipmentCount) return;
             const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}||${shipmentCount}`;
@@ -1308,8 +1329,9 @@
           'Extract FM rows from EACH image in order. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
+          'If the image has a "zone" column (line / area name such as "October"), put its value for that row in "zone", exactly as written; otherwise leave "zone" empty. Never put the seller or warehouse name in "zone". ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
-          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","shipmentCount":0}]].';
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","zone":"","shipmentCount":0}]].';
 
         const worker = async () => {
         while (activeJob.queue.length) {
