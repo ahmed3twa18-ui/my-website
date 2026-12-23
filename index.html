@@ -313,6 +313,29 @@
     [data-theme="dark"] .chip-ok { border: 1px solid rgb(79 220 145 / 30%); }
     [data-theme="dark"] .cell-select { background: var(--surface); }
     [data-theme="dark"] option { background: #101722; color: var(--text); }
+      .vpu-group > summary { cursor: pointer; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; font-weight: 700; margin-bottom: 8px; }
+    .vpu-items { display: flex; flex-direction: column; gap: 8px; padding-inline-start: 10px; }
+    @media (max-width: 760px) {
+      .vpu-group { grid-column: span 3; position: relative; }
+      .vpu-group > summary { margin: 0; text-align: center; }
+      .vpu-items { position: absolute; bottom: calc(100% + 10px); inset-inline: 0; padding: 8px; background: var(--sidebar-bg); border: 1px solid var(--border); border-radius: 12px; }
+    }
+    html { scroll-behavior: smooth; }
+    button, summary, select, input, textarea, .card { transition: background-color .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .12s ease; }
+    button:active, summary:active { transform: scale(.98); }
+    .vpu-group > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; user-select: none; }
+    .vpu-group > summary::-webkit-details-marker { display: none; }
+    .vpu-group > summary::after { content: "⌄"; font-size: 18px; transition: transform .25s ease; }
+    .vpu-group[open] > summary::after { transform: rotate(180deg); }
+    .vpu-group > summary:hover { border-color: var(--focus); }
+    .vpu-group { interpolate-size: allow-keywords; }
+    .vpu-group::details-content { height: 0; overflow: clip; transition: height .25s ease, content-visibility .25s allow-discrete; }
+    .vpu-group[open]::details-content { height: auto; }
+    @media (max-width: 760px) { .vpu-group::details-content { overflow: visible; } }
+    .vpu-group[open] .vpu-items { animation: soft-in .25s ease; }
+    .tab-panel.active { animation: soft-in .28s ease; }
+    @keyframes soft-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
   </style>
 <base target="_blank">
 </head>
@@ -323,9 +346,11 @@
       <div class="sidebar-navigation">
         <p class="section-label">Workflow</p>
         <nav class="tabs" aria-label="Sections">
+          <details class="vpu-group"><summary>VPU</summary><div class="vpu-items">
           <button type="button" class="tab-btn active" data-tab="tab1"><span class="tab-number" aria-hidden="true">1</span><span>FM Images</span><span class="tab-check" id="tab1Check" aria-hidden="true">✓</span></button>
           <button type="button" class="tab-btn" data-tab="tab2"><span class="tab-number" aria-hidden="true">2</span><span>Actual Data</span><span class="tab-check" id="tab2Check" aria-hidden="true">✓</span></button>
           <button type="button" class="tab-btn" data-tab="tab3"><span class="tab-number" aria-hidden="true">3</span><span>Reconcile &amp; Export <span id="tab3Badge" class="muted">(0)</span></span></button>
+          </div></details>
           <hr class="nav-sep" aria-hidden="true" />
           <button type="button" class="tab-btn" data-tab="tab4"><span class="tab-number" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17 12v3M20 12v2"/></svg></span><span>API Key</span></button>
         </nav>
