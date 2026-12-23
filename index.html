@@ -1388,6 +1388,27 @@
         }
         };
         await Promise.all([worker(), worker(), worker()]);
+        // second look: sellers that still have no line are searched for in the images again
+        try {
+          const isWh = (x) => /warehouse|vpu-own/i.test(String(x || ""));
+          const lineOf = (x) => { const v = normalizeRoute(String(x || "").trim()); return !isWh(v) && (ALLOWED_ROUTES.includes(v) || /^EG-/i.test(v)) ? v : ""; };
+          const items = [fmBaseRows, ...Object.values(fmRowsByFile)].flat().filter((it) => it && isWh(it.route) && !lineOf(it.zone));
+          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += 3) {
+            const names = [...new Set(items.filter((it) => !lineOf(it.zone)).map((it) => String(it.sellerName ?? it.seller)))];
+            const parts = [{ text: "Find the rows of these sellers in the images: " + JSON.stringify(names) +
+              ". For each, read EVERY column of the row and any heading that groups it, and report which delivery line (zone / route / area) it belongs to. Allowed lines: " + ALLOWED_ROUTES.join(" | ") +
+              '. A warehouse name is not a line. Use "" if the images do not show it; never guess from the seller name. Return ONLY JSON array: [{"sellerName":"","zone":""}].' }];
+            for (const file of fmFiles.slice(i, i + 3)) parts.push({ inlineData: await readImageBase64(file) });
+            const found = await callGemini(parts);
+            (Array.isArray(found) ? found : []).forEach((f) => {
+              const line = lineOf(f?.zone);
+              if (line) items.forEach((it) => { if (normalizeSeller(it.sellerName ?? it.seller) === normalizeSeller(f.sellerName)) it.zone = line; });
+            });
+          }
+          if (items.length) rebuildFm();
+        } catch (e) {
+          showError("AI route check failed: " + (e?.message || e));
+        }
 
         failedIndices = Array.from(nextFailed);
         updateRetryBtn();
