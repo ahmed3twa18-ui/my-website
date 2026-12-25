@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.2
+// @version      4.3
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.2';
+  const VER = '4.3';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3926,12 +3926,22 @@
   const vTxt = e => (e.textContent || '').replace(/\s+/g, ' ').trim();
   const vAll = q => [...document.querySelectorAll(q)].filter(e => vis(e) && !panel.contains(e));
   const vFind = (re, q) => vAll(q || 'button,a,span,div,p,li,td').filter(e => re.test(vTxt(e))).sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0];
-  const vNeed = async (fn, what) => { const x = await waitFor(fn, 12000); if (!x) throw new Error(what + ' not found'); return x; };
+  const vNeed = async (fn, what) => { const x = await waitFor(fn, 60000); if (!x) throw new Error(what + ' not found'); return x; };
   const vClick = e => (e.closest('button,[role=option],mat-option') || e).click();
+  // wait until no spinner is showing and the page has stopped changing for 1.5s (max 90s)
+  async function vCalm() {
+    let last = Date.now();
+    const mo = new MutationObserver(ms => { if (ms.some(m => !panel.contains(m.target))) last = Date.now(); });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const end = Date.now() + 90000;
+    await sleep(500);
+    while (Date.now() < end && !stop && (Date.now() - last < 1500 || vAll('mat-spinner,mat-progress-spinner,mat-progress-bar,[role=progressbar],.spinner').length)) await sleep(250);
+    mo.disconnect();
+  }
   async function vSwitch(station, provider) {
     location.hash = '#/hubs';
     const search = await vNeed(() => /^#\/hubs/.test(location.hash) && /switch hub/i.test(document.body.innerText) && vAll('input:not([type=radio]):not([type=checkbox])')[0], 'Switch Hub page');
-    await sleep(800);
+    await vCalm();
     const before = vAll('input');
     let box = search.parentElement, icon = null;
     for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
@@ -3940,26 +3950,32 @@
     const fields = await vNeed(() => { const n = vAll('input').filter(i => !before.includes(i)); return n.length >= 2 ? n : null; }, 'filter fields');
     const sp = fields.find(i => { let p = i; for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const t = (p.textContent || '') + (p.getAttribute('placeholder') || '') + (p.getAttribute('aria-label') || ''); if (/service provider/i.test(t)) return !/^\s*name\s*$/i.test(i.placeholder || ''); } return false; }) || fields[1];
     const nm = fields.find(i => i !== sp);
-    sp.focus(); sp.click(); setNative(sp, provider);
-    const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => vTxt(e).toLowerCase() === provider.toLowerCase()), 6000);
-    if (!opt) throw new Error('service provider not in list: ' + provider);
-    vClick(opt); await sleep(500);
-    nm.focus(); setNative(nm, station); await sleep(300);
+    // the provider box is often already filled: only change it when it differs
+    const same = x => x.trim().toLowerCase() === provider.toLowerCase();
+    if (!same(sp.value)) {
+      sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider);
+      const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))), 20000);
+      if (opt) vClick(opt);
+      await sleep(600);
+      if (!same(sp.value)) throw new Error('service provider not in list: ' + provider);
+    }
+    nm.focus(); setNative(nm, station); await sleep(600);
+    if (nm.value !== station) throw new Error('could not fill Name');
     vClick(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
-    await sleep(1500);
+    await vCalm();
     const row = await vNeed(() => vAll('span,div,p,td,label').find(e => !e.children.length && vTxt(e) === station), 'station in list');
     row.click();
     const radio = row.parentElement && row.parentElement.parentElement && row.parentElement.parentElement.querySelector('input[type=radio],mat-radio-button,[role=radio]');
     if (radio) radio.click();
     await sleep(500);
     vClick(await vNeed(() => vFind(/^switch$/i, 'button,span,div'), 'Switch button'));
-    await sleep(3000);
+    await vCalm();
   }
   async function vRead(station) {
     location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
-    await sleep(3500);
+    await vCalm(); await sleep(1500); await vCalm();
     const esc = station.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return [...new Set(document.body.innerText.match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
   }
@@ -3971,8 +3987,10 @@
       const res = { station, mus: [], error: '' };
       job.t = Date.now(); vSave(job);
       say('VDO ' + (job.i + 1) + '/' + job.list.length + ': ' + station);
-      try { await vSwitch(station, provider); res.mus = await vRead(station); }
-      catch (e) { res.error = String(e.message).slice(0, 150); say('   ' + res.error); }
+      for (let a = 0; a < 2 && !stop; a++) {
+        try { res.error = ''; await vSwitch(station, provider); res.mus = await vRead(station); break; }
+        catch (e) { res.error = String(e.message).slice(0, 150); say('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
+      }
       job.i++; job.results.push(res); vSave(job);
       sendTool({ type: 'vdo-result', results: job.results });
     }
@@ -3982,6 +4000,12 @@
   }
   async function vStart(list) {
     running = true;
+    if (HAS_GM && typeof GM_getValue === 'function') {
+      const me = Math.random(), l = GM_getValue('vdo_lock', null);
+      if (l && Date.now() - l.t < 4000) { running = false; return; }
+      GM_setValue('vdo_lock', { me, t: Date.now() }); await sleep(700);
+      if (GM_getValue('vdo_lock', {}).me !== me) { running = false; return; }
+    }
     let home = null;
     try {
       location.hash = '#/hubs';
@@ -4063,7 +4087,7 @@
   say('Keyboard button: ' + (findKb() ? 'found' : 'NOT found (use Pick keyboard button)'));
   say('Details arrow: ' + (findArrow() ? 'saved' : 'not set yet (use Pick details arrow)'));
   // HMT may reload the page on a hub switch: carry on where the job stopped
-  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 120000) setTimeout(() => vRun(j), 2500); } catch (e) {}
+  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => vRun(j), 2500); } catch (e) {}
 })();
 </script>
 <script>
@@ -4132,18 +4156,22 @@
   };
   el("vdoStart").onclick = () => {
     const list = VDO_BACKEND_DATA[sel.value].map((s) => s + "|" + PROV[s]);
-    if (!win || win.closed) win = window.open(HMT + "/#/tasksManager", "hmtVdo");
-    if (!win) { status("Error (allow pop-ups)"); return; }
     results = []; draw(); status("Waiting");
-    const msg = { type: "hmt-queue", id: "vdo-" + Date.now(), list, mode: "vdo" };
+    const msg = { id: "vdo-" + Date.now(), list, mode: "vdo" };
     let tries = 0;
     clearInterval(timer);
-    timer = setInterval(() => {
-      if (++tries > 20) { clearInterval(timer); status("Error (helper 4.2 not replying)"); return; }
-      win.postMessage(msg, HMT);
-    }, 1500);
+    const push = () => {
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.3 not replying)"); return; }
+      window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
+      if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
+      if (tries === 3 && (!win || win.closed)) {
+        win = window.open(HMT + "/#/tasksManager", "hmtVdo");
+        if (!win) { clearInterval(timer); status("Error (allow pop-ups)"); }
+      }
+    };
+    timer = setInterval(push, 1500); push();
   };
-  el("vdoStop").onclick = () => { clearInterval(timer); if (win && !win.closed) win.postMessage({ type: "hmt-stop" }, HMT); status("Stopped"); };
+  el("vdoStop").onclick = () => { clearInterval(timer); window.postMessage({ type: "mu-bridge-stop" }, "*"); if (win && !win.closed) win.postMessage({ type: "hmt-stop" }, HMT); status("Stopped"); };
   el("vdoCopyMu").onclick = () => navigator.clipboard.writeText(results.flatMap((r) => r.mus).join("\n")).catch(() => status("Error (copy blocked)"));
   window.addEventListener("message", (e) => {
     const d = e.data || {};
