@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.4
+// @version      4.5
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.4';
+  const VER = '4.5';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3926,8 +3926,9 @@
   const vTxt = e => (e.textContent || '').replace(/\s+/g, ' ').trim();
   const vAll = q => [...document.querySelectorAll(q)].filter(e => vis(e) && !panel.contains(e));
   const vFind = (re, q) => vAll(q || 'button,a,span,div,p,li,td').filter(e => re.test(vTxt(e))).sort((a, b) => a.querySelectorAll('*').length - b.querySelectorAll('*').length)[0];
-  const vNeed = async (fn, what) => { const x = await waitFor(fn, 60000); if (!x) throw new Error(what + ' not found'); return x; };
+  const vNeed = async (fn, what) => { const x = await waitFor(() => stop || fn(), 60000); if (stop) throw new Error('stopped'); if (!x) throw new Error(what + ' not found'); return x; };
   const vClick = e => (e.closest('button,[role=option],mat-option') || e).click();
+  const vPress = e => { const t = e.closest('button') || e; ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(n => t.dispatchEvent(new MouseEvent(n, { bubbles: true }))); t.click(); };
   // wait until no spinner is showing and the page has stopped changing for 1.5s (max 90s)
   async function vCalm() {
     let last = Date.now();
@@ -3942,6 +3943,9 @@
     location.hash = '#/hubs';
     const search = await vNeed(() => /^#\/hubs/.test(location.hash) && /switch hub/i.test(document.body.innerText) && vAll('input:not([type=radio]):not([type=checkbox])')[0], 'Switch Hub page');
     await vCalm();
+    const now = document.body.innerText.match(/currently at:.+? - (.+)/i);
+    if (now && now[1].trim() === station) return;
+    document.body.click(); await sleep(400); // close a filter box left open
     const before = vAll('input');
     let box = search.parentElement, icon = null;
     for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
@@ -3961,11 +3965,19 @@
       await sleep(600);
       if (!same(sp.value)) throw new Error('service provider not in list: ' + provider);
     }
-    nm.focus(); setNative(nm, station); await sleep(600);
+    nm.focus(); setNative(nm, station); ['change', 'blur'].forEach(n => nm.dispatchEvent(new Event(n, { bubbles: true }))); await sleep(600);
     if (nm.value !== station) throw new Error('could not fill Name');
-    vClick(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
+    vPress(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
     await vCalm();
-    const row = await vNeed(() => vAll('span,div,p,td,label').find(e => !e.children.length && vTxt(e) === station), 'station in list');
+    if (vis(nm)) { nm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); const again = vFind(/^apply$/i, 'button'); if (again) again.click(); await vCalm(); }
+    const flat = x => x.replace(/\s+/g, ' ').trim().toLowerCase(), want = flat(station);
+    const findRow = () => vAll('span,div,p,td,label,mat-radio-button,li').filter(e => flat(e.textContent) === want && e.getBoundingClientRect().right > 230).pop();
+    let row = await waitFor(() => stop || findRow(), 20000);
+    if (!row && !stop) { const s = vFind(/^search$/i, 'button,span'); if (s) { vPress(s); await vCalm(); } row = await waitFor(findRow, 20000); }
+    if (!row || row === true) {
+      say('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
+      throw new Error(stop ? 'stopped' : 'station in list not found');
+    }
     row.click();
     const radio = row.parentElement && row.parentElement.parentElement && row.parentElement.parentElement.querySelector('input[type=radio],mat-radio-button,[role=radio]');
     if (radio) radio.click();
@@ -4023,8 +4035,12 @@
     sendTool({ type: 'hmt-ack', n: d.list.length, id: d.id, mode: mode, v: VER });
     if (d.id && d.id === lastId) return;
     lastId = d.id || null;
+    if (d.mode === 'vdo') {
+      stop = true; say('New VDO list: stopping the old one ...');
+      (async () => { for (let i = 0; i < 360 && running; i++) await sleep(250); if (lastId !== d.id || running) return; localStorage.removeItem(VJ); stop = false; vStart(d.list); })();
+      return;
+    }
     if (running) { say('Busy with the current run. Press Stop, then send again.'); return; }
-    if (d.mode === 'vdo') { stop = false; vStart(d.list); return; }
     qMode = mode;
     $$('hxq').value = d.list.join('\n');
     say('Received ' + d.list.length + ' trackings from the tool.');
@@ -4146,7 +4162,7 @@
 (() => {
   const PROV = {"EG-VDO-Own-NOZHA-Station": "(EG) Jumia Services", "EG-VDO-Own-MOHANDISSEN-Station": "(EG) Jumia Services", "EG-VDO-Own-Shubra-Station": "(EG) Jumia Services", "EG-VDO-Own-Faisal-Station": "(EG) Jumia Services", "EG-Flex-Own-DEFACTO-STATION": "DEFACTO", "EG-Flex-Own-2B BULKY-STATION": "(EG) 2B For Information Technology Systems", "EG-Flex-Own-TALAAT BULKY-STATION": "(EG) Radio Talaat", "EG-Flex-Own-ANDORA-STATION": "(EG) 3PC-Andora VDO", "EG-VDO-Own-6TH OCTOBER-Station": "(EG) Jumia Services", "EG-Flex-Own-Dr.Mobile-STATION": "Dr.Mobile", "EG-Flex-Own-2B-STATION": "(EG) 2B For Information Technology Systems", "EG-VDO-Own-NasrCity-Station": "(EG) Jumia Services", "EG-VDO-Own-MAADI-Station": "(EG) Jumia Services", "EG-Flex-Own-TALAAT-STATION": "(EG) Radio Talaat", "EG-Flex-Own-Testa Toro-STATION": "(EG) Jumia Services", "EG-VDO-Own-Downtown-Station": "(EG) Jumia Services", "EG-VDO-Own-Abdelaziz-Station": "(EG) Jumia Services", "EG-Own-Gesr Al Suez-Station": "(EG) Jumia Services", "EG-Own-Mohandesein-Station": "(EG) Jumia Services", "EG-Own - Shoubra -Station": "(EG) Jumia Services", "EG-VDO-Own-TANTA-Station": "(EG) Jumia Services", "EG-Own-Tanta-Station": "(EG) Jumia Services", "EG-Flex-Own-EL MESERY-STATION": "EL MESERY", "EG-Own-6th October-Station": "(EG) Jumia Services", "EG-Own-Downtown-Station": "(EG) Jumia Services", "EG-Own-Faisal-Station": "(EG) Jumia Services", "EG-VDO-Own-ALEX-Station": "(EG) Jumia Services", "EG-Flex-Own-Caesar-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-El Nasser Wear-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-LC Waikiki Marketplace-STATION": "(EG) JUMIA Flex"}, HMT = "https://hmt-services.jumia.com", KEY = "vdoMuResults";
   const el = (id) => document.getElementById(id), sel = el("vdoHub");
-  let win = null, timer = null, results = [];
+  let win = null, timer = null, results = [], wanted = null;
   try { results = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   const status = (t) => { el("vdoStatus").textContent = "HMT: " + t; };
   const draw = () => {
@@ -4158,12 +4174,12 @@
   };
   el("vdoStart").onclick = () => {
     const list = VDO_BACKEND_DATA[sel.value].map((s) => s + "|" + PROV[s]);
-    results = []; draw(); status("Waiting");
+    results = []; wanted = VDO_BACKEND_DATA[sel.value]; draw(); status("Waiting");
     const msg = { id: "vdo-" + Date.now(), list, mode: "vdo" };
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.4 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.5 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
@@ -4180,7 +4196,7 @@
     if (e.origin !== HMT && e.source !== window) return;
     if (d.type === "hmt-ack") { clearInterval(timer); status("Running"); }
     if (d.type === "vdo-result" || d.type === "vdo-done") {
-      results = d.results; draw();
+      results = d.results.filter((r) => !wanted || wanted.includes(r.station)); if (d.results.length && !results.length) return; draw();
       try { localStorage.setItem(KEY, JSON.stringify(results)); } catch (err) {}
       status(d.type === "vdo-done" ? "Done" : "Running " + results.length);
     }
