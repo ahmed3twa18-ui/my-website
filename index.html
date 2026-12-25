@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.3
+// @version      4.4
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.3';
+  const VER = '4.4';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3951,10 +3951,12 @@
     const sp = fields.find(i => { let p = i; for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const t = (p.textContent || '') + (p.getAttribute('placeholder') || '') + (p.getAttribute('aria-label') || ''); if (/service provider/i.test(t)) return !/^\s*name\s*$/i.test(i.placeholder || ''); } return false; }) || fields[1];
     const nm = fields.find(i => i !== sp);
     // the provider box is often already filled: only change it when it differs
-    const same = x => x.trim().toLowerCase() === provider.toLowerCase();
+    // "DEFACTO" in the sheet is "(EG) DeFacto" in HMT: ignore the country prefix, case and punctuation
+    const key = x => x.replace(/^\s*\(\w{2}\)\s*/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const same = x => key(x) === key(provider);
     if (!same(sp.value)) {
       sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider);
-      const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))), 20000);
+      const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))) || vAll('span,div').find(e => !e.children.length && same(vTxt(e))), 20000);
       if (opt) vClick(opt);
       await sleep(600);
       if (!same(sp.value)) throw new Error('service provider not in list: ' + provider);
@@ -4161,7 +4163,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.3 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.4 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
