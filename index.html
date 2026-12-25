@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.6
+// @version      4.7
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.6';
+  const VER = '4.7';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3939,49 +3939,60 @@
     while (Date.now() < end && !stop && (Date.now() - last < 1500 || vAll('mat-spinner,mat-progress-spinner,mat-progress-bar,[role=progressbar],.spinner').length)) await sleep(250);
     mo.disconnect();
   }
+  let vNow = '';
+  const vSay = t => { say(t); sendTool({ type: 'vdo-progress', text: vNow + ' - ' + t.trim() }); };
   async function vSwitch(station, provider) {
     location.hash = '#/hubs';
     const search = await vNeed(() => /^#\/hubs/.test(location.hash) && /switch hub/i.test(document.body.innerText) && vAll('input:not([type=radio]):not([type=checkbox])')[0], 'Switch Hub page');
     await vCalm();
     const now = document.body.innerText.match(/currently at:.+? - (.+)/i);
     if (now && now[1].trim() === station) return;
-    say('   1) open filter'); document.body.click(); await sleep(400); // close a filter box left open
-    const before = vAll('input');
-    let box = search.parentElement, icon = null;
-    for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
-    if (!icon) throw new Error('filter button not found');
-    (icon.closest('button') || icon).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    const fields = await vNeed(() => { const n = vAll('input').filter(i => !before.includes(i)); return n.length >= 2 ? n : null; }, 'filter fields');
-    say('   2) fill provider and name');
+    vSay('   1) open filter');
+    const textInputs = () => vAll('input:not([type=radio]):not([type=checkbox])').filter(i => i !== search);
+    const isOpen = () => textInputs().length >= 2 && !!vFind(/^apply$/i, 'button,span');
+    if (!isOpen()) {
+      let box = search.parentElement, icon = null;
+      for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
+      if (!icon) throw new Error('filter button not found');
+      (icon.closest('button') || icon).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    const fields = await vNeed(() => isOpen() ? textInputs() : null, 'filter fields');
+    vSay('   2) fill provider and name');
     const sp = fields.find(i => { let p = i; for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const t = (p.textContent || '') + (p.getAttribute('placeholder') || '') + (p.getAttribute('aria-label') || ''); if (/service provider/i.test(t)) return !/^\s*name\s*$/i.test(i.placeholder || ''); } return false; }) || fields[1];
     const nm = fields.find(i => i !== sp);
     // the provider box is often already filled: only change it when it differs
     // "DEFACTO" in the sheet is "(EG) DeFacto" in HMT: ignore the country prefix, case and punctuation
     const key = x => x.replace(/^\s*\(\w{2}\)\s*/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const same = x => key(x) === key(provider);
-    if (!same(sp.value)) {
-      sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider);
+    // typed text is not a selection: keep it only if it is a full list value, like "(EG) Jumia Services"
+    if (!(same(sp.value) && /^\s*\(\w{2}\)/.test(sp.value))) {
+      sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider.replace(/^\s*\(\w{2}\)\s*/, ''));
+      sp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
       const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))) || vAll('span,div').find(e => !e.children.length && same(vTxt(e))), 20000);
-      if (opt) vClick(opt);
+      if (!opt) {
+        const seen = vAll('[role=option],mat-option').slice(0, 5).map(vTxt).join(' | ');
+        throw new Error('provider not picked: ' + provider + (seen ? ' (list shows: ' + seen + ')' : ' (no list opened)'));
+      }
+      vClick(opt);
       await sleep(600);
-      if (!same(sp.value)) throw new Error('service provider not in list: ' + provider);
+      if (!same(sp.value)) throw new Error('service provider not selected: ' + provider);
     }
     nm.focus(); setNative(nm, station); ['change', 'blur'].forEach(n => nm.dispatchEvent(new Event(n, { bubbles: true }))); await sleep(600);
     if (nm.value !== station) throw new Error('could not fill Name');
-    say('   3) press APPLY');
+    vSay('   3) press APPLY');
     vPress(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
     await vCalm();
     if (vis(nm)) { nm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); const again = vFind(/^apply$/i, 'button'); if (again) again.click(); await vCalm(); }
-    say('   4) find the station' + (vis(nm) ? ' (filter box still open)' : ''));
+    vSay('   4) find the station' + (vis(nm) ? ' (filter box still open)' : ''));
     const flat = x => x.replace(/\s+/g, ' ').trim().toLowerCase(), want = flat(station);
     const findRow = () => vAll('span,div,p,td,label,mat-radio-button,li').filter(e => flat(e.textContent) === want && e.getBoundingClientRect().right > 230).pop();
     let row = await waitFor(() => stop || findRow(), 20000);
     if (!row && !stop) { const s = vFind(/^search$/i, 'button,span'); if (s) { vPress(s); await vCalm(); } row = await waitFor(findRow, 20000); }
     if (!row || row === true) {
-      say('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
+      vSay('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
       throw new Error(stop ? 'stopped' : 'station in list not found');
     }
-    say('   5) select and Switch'); row.click();
+    vSay('   5) select and Switch'); row.click();
     const radio = row.parentElement && row.parentElement.parentElement && row.parentElement.parentElement.querySelector('input[type=radio],mat-radio-button,[role=radio]');
     if (radio) radio.click();
     await sleep(500);
@@ -3989,7 +4000,7 @@
     await vCalm();
   }
   async function vRead(station) {
-    say('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
+    vSay('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
@@ -4003,15 +4014,15 @@
       const [station, provider] = job.list[job.i].split('|');
       const res = { station, mus: [], error: '' };
       job.t = Date.now(); vSave(job);
-      say('VDO ' + (job.i + 1) + '/' + job.list.length + ': ' + station);
+      vNow = (job.i + 1) + '/' + job.list.length + ' ' + station; vSay('VDO ' + vNow);
       for (let a = 0; a < 2 && !stop; a++) {
         try { res.error = ''; await vSwitch(station, provider); res.mus = await vRead(station); break; }
-        catch (e) { res.error = String(e.message).slice(0, 150); say('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
+        catch (e) { res.error = String(e.message).slice(0, 150); vSay('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
       }
       job.i++; job.results.push(res); vSave(job);
       sendTool({ type: 'vdo-result', results: job.results });
     }
-    if (job.home && !stop) { try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
+    if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
     localStorage.removeItem(VJ); running = false; say('VDO finished.');
     sendTool({ type: 'vdo-done', results: job.results });
   }
@@ -4182,7 +4193,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.6 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.7 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
@@ -4198,10 +4209,12 @@
     const d = e.data || {};
     if (e.origin !== HMT && e.source !== window) return;
     if (d.type === "hmt-ack") { clearInterval(timer); status("Running"); }
+    if (d.type === "vdo-progress") status(d.text);
     if (d.type === "vdo-result" || d.type === "vdo-done") {
       results = d.results.filter((r) => !wanted || wanted.includes(r.station)); if (d.results.length && !results.length) return; draw();
       try { localStorage.setItem(KEY, JSON.stringify(results)); } catch (err) {}
-      status(d.type === "vdo-done" ? "Done" : "Running " + results.length);
+      const bad = results.filter((r) => r.error);
+      status((d.type === "vdo-done" ? "Done " : "Running ") + results.length + "/" + (wanted || results).length + (bad.length ? " - failed: " + bad.map((r) => r.station + " (" + r.error + ")").join(", ") : ""));
     }
   });
   draw();
