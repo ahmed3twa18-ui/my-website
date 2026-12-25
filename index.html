@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.7
+// @version      4.8
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.7';
+  const VER = '4.8';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3919,7 +3919,7 @@
     say('New line haul is ready. Adding ' + d.list.length + ' MUs ...');
     runLh('lh');
   }
-  function remoteStop() { stop = true; say('Stop pressed in the tool.'); if (!running) sendTool({ type: 'hmt-done', stopped: true }); }
+  function remoteStop() { stop = true; localStorage.removeItem(VJ); say('Stop pressed in the tool.'); if (!running) sendTool({ type: 'hmt-done', stopped: true }); }
   if (HAS_GM) GM_addValueChangeListener('hmt_stop', (n, o, v, remote) => { if (remote && v) remoteStop(); });
   /* ---------- VDO: switch hub, read Movable Units. Clicks only: filter, Apply, the station row, Switch. Never CREATE. ---------- */
   const VJ = 'hmtVdoJob';
@@ -3973,6 +3973,7 @@
         const seen = vAll('[role=option],mat-option').slice(0, 5).map(vTxt).join(' | ');
         throw new Error('provider not picked: ' + provider + (seen ? ' (list shows: ' + seen + ')' : ' (no list opened)'));
       }
+      localStorage.setItem('vdoPicked', provider + ' => ' + opt.outerHTML.slice(0, 600));
       vClick(opt);
       await sleep(600);
       if (!same(sp.value)) throw new Error('service provider not selected: ' + provider);
@@ -4019,19 +4020,20 @@
         try { res.error = ''; await vSwitch(station, provider); res.mus = await vRead(station); break; }
         catch (e) { res.error = String(e.message).slice(0, 150); vSay('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
       }
+      if (stop) break;
       job.i++; job.results.push(res); vSave(job);
-      sendTool({ type: 'vdo-result', results: job.results });
+      sendTool({ type: 'vdo-result', id: job.id, results: job.results });
     }
     if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
     localStorage.removeItem(VJ); running = false; say('VDO finished.');
-    sendTool({ type: 'vdo-done', results: job.results });
+    sendTool({ type: 'vdo-done', id: job.id, results: job.results });
   }
-  async function vStart(list) {
+  async function vStart(list, id) {
     running = true;
     if (HAS_GM && typeof GM_getValue === 'function') {
       const me = Math.random(), l = GM_getValue('vdo_lock', null);
-      if (l && Date.now() - l.t < 4000) { running = false; return; }
-      GM_setValue('vdo_lock', { me, t: Date.now() }); await sleep(700);
+      if (l && l.id === id && Date.now() - l.t < 4000) { running = false; return; }
+      GM_setValue('vdo_lock', { me, id, t: Date.now() }); await sleep(700);
       if (GM_getValue('vdo_lock', {}).me !== me) { running = false; return; }
     }
     let home = null;
@@ -4040,7 +4042,8 @@
       const m = await waitFor(() => document.body.innerText.match(/currently at:\s*(.+?) - (.+)/i), 10000);
       if (m) home = [m[1].trim(), m[2].trim()];
     } catch (e) {}
-    vRun({ list, i: 0, results: [], home, t: Date.now() });
+    if (lastId !== id || stop) { running = false; return; }
+    vRun({ id, list, i: 0, results: [], home, t: Date.now() });
   }
 
   function onQueue(d) {
@@ -4051,7 +4054,7 @@
     lastId = d.id || null;
     if (d.mode === 'vdo') {
       stop = true; say('New VDO list: stopping the old one ...');
-      (async () => { for (let i = 0; i < 360 && running; i++) await sleep(250); if (lastId !== d.id || running) return; localStorage.removeItem(VJ); stop = false; vStart(d.list); })();
+      (async () => { for (let i = 0; i < 360 && running; i++) await sleep(250); if (lastId !== d.id || running) return; localStorage.removeItem(VJ); stop = false; vStart(d.list, d.id); })();
       return;
     }
     if (running) { say('Busy with the current run. Press Stop, then send again.'); return; }
@@ -4109,6 +4112,7 @@
     out.push('INPUTS: ' + [...document.querySelectorAll('input,textarea')].filter(e => vis(e) && !panel.contains(e)).slice(0, 4).map(e => snip(e, 200)).join(' || '));
     const ml = [...document.querySelectorAll('div,span,a,td')].find(e => vis(e) && !panel.contains(e) && e.children.length === 0 && /^\s*mu_/i.test(e.textContent));
     out.push('MU ROW: ' + (ml ? snip(ml.parentElement && ml.parentElement.parentElement, 1200) : '(no MU row on the page)'));
+    { const ap = [...document.querySelectorAll('button')].find(e => vis(e) && !panel.contains(e) && /^\s*apply\s*$/i.test(e.textContent)); let bx = ap; for (let i = 0; i < 6 && bx && bx.querySelectorAll('input').length < 2; i++) bx = bx.parentElement; out.push('FILTER BOX: ' + (bx ? snip(bx, 4000) : '(filter box is not open)')); out.push('PICKED PROVIDER OPTION: ' + (localStorage.getItem('vdoPicked') || '(none)')); }
     out.push('SAVED SELECTORS: ' + JSON.stringify(sel));
     out.push('LOG (last 60 lines):\n' + $$('hxl').textContent.split('\n').slice(-60).join('\n'));
     const hx = [...document.querySelectorAll('th,td,div,span')].find(e => vis(e) && !panel.contains(e) && e.children.length === 0 && e.textContent.trim().toLowerCase() === 'updated by');
@@ -4119,7 +4123,7 @@
   say('Keyboard button: ' + (findKb() ? 'found' : 'NOT found (use Pick keyboard button)'));
   say('Details arrow: ' + (findArrow() ? 'saved' : 'not set yet (use Pick details arrow)'));
   // HMT may reload the page on a hub switch: carry on where the job stopped
-  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => vRun(j), 2500); } catch (e) {}
+  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => { if (!running && !lastId && localStorage.getItem(VJ)) vRun(j); }, 2500); } catch (e) {}
 })();
 </script>
 <script>
@@ -4176,7 +4180,7 @@
 (() => {
   const PROV = {"EG-VDO-Own-NOZHA-Station": "(EG) Jumia Services", "EG-VDO-Own-MOHANDISSEN-Station": "(EG) Jumia Services", "EG-VDO-Own-Shubra-Station": "(EG) Jumia Services", "EG-VDO-Own-Faisal-Station": "(EG) Jumia Services", "EG-Flex-Own-DEFACTO-STATION": "DEFACTO", "EG-Flex-Own-2B BULKY-STATION": "(EG) 2B For Information Technology Systems", "EG-Flex-Own-TALAAT BULKY-STATION": "(EG) Radio Talaat", "EG-Flex-Own-ANDORA-STATION": "(EG) 3PC-Andora VDO", "EG-VDO-Own-6TH OCTOBER-Station": "(EG) Jumia Services", "EG-Flex-Own-Dr.Mobile-STATION": "Dr.Mobile", "EG-Flex-Own-2B-STATION": "(EG) 2B For Information Technology Systems", "EG-VDO-Own-NasrCity-Station": "(EG) Jumia Services", "EG-VDO-Own-MAADI-Station": "(EG) Jumia Services", "EG-Flex-Own-TALAAT-STATION": "(EG) Radio Talaat", "EG-Flex-Own-Testa Toro-STATION": "(EG) Jumia Services", "EG-VDO-Own-Downtown-Station": "(EG) Jumia Services", "EG-VDO-Own-Abdelaziz-Station": "(EG) Jumia Services", "EG-Own-Gesr Al Suez-Station": "(EG) Jumia Services", "EG-Own-Mohandesein-Station": "(EG) Jumia Services", "EG-Own - Shoubra -Station": "(EG) Jumia Services", "EG-VDO-Own-TANTA-Station": "(EG) Jumia Services", "EG-Own-Tanta-Station": "(EG) Jumia Services", "EG-Flex-Own-EL MESERY-STATION": "EL MESERY", "EG-Own-6th October-Station": "(EG) Jumia Services", "EG-Own-Downtown-Station": "(EG) Jumia Services", "EG-Own-Faisal-Station": "(EG) Jumia Services", "EG-VDO-Own-ALEX-Station": "(EG) Jumia Services", "EG-Flex-Own-Caesar-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-El Nasser Wear-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-LC Waikiki Marketplace-STATION": "(EG) JUMIA Flex"}, HMT = "https://hmt-services.jumia.com", KEY = "vdoMuResults";
   const el = (id) => document.getElementById(id), sel = el("vdoHub");
-  let win = null, timer = null, results = [], wanted = null;
+  let win = null, timer = null, results = [], wanted = null, runId = null;
   try { results = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   const status = (t) => { el("vdoStatus").textContent = "HMT: " + t; };
   const draw = () => {
@@ -4189,11 +4193,12 @@
   el("vdoStart").onclick = () => {
     const list = VDO_BACKEND_DATA[sel.value].map((s) => s + "|" + PROV[s]);
     results = []; wanted = VDO_BACKEND_DATA[sel.value]; draw(); status("Waiting");
-    const msg = { id: "vdo-" + Date.now(), list, mode: "vdo" };
+    runId = "vdo-" + Date.now();
+    const msg = { id: runId, list, mode: "vdo" };
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.7 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.8 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
@@ -4209,6 +4214,7 @@
     const d = e.data || {};
     if (e.origin !== HMT && e.source !== window) return;
     if (d.type === "hmt-ack") { clearInterval(timer); status("Running"); }
+    if (d.id && /^vdo-/.test(d.id) && d.type !== "hmt-ack" && d.id !== runId) return;
     if (d.type === "vdo-progress") status(d.text);
     if (d.type === "vdo-result" || d.type === "vdo-done") {
       results = d.results.filter((r) => !wanted || wanted.includes(r.station)); if (d.results.length && !results.length) return; draw();
