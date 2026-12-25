@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.8
+// @version      4.9
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.8';
+  const VER = '4.9';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3968,15 +3968,20 @@
     if (!(same(sp.value) && /^\s*\(\w{2}\)/.test(sp.value))) {
       sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider.replace(/^\s*\(\w{2}\)\s*/, ''));
       sp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-      const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))) || vAll('span,div').find(e => !e.children.length && same(vTxt(e))), 20000);
-      if (!opt) {
-        const seen = vAll('[role=option],mat-option').slice(0, 5).map(vTxt).join(' | ');
-        throw new Error('provider not picked: ' + provider + (seen ? ' (list shows: ' + seen + ')' : ' (no list opened)'));
-      }
+      // the list shows a country title ("Egypt") then the real row, like "(EG) DeFacto": press that row
+      const full = x => /^\s*\(\w{2}\)/.test(x) && same(x);
+      const findOpt = () => { const all = vAll('li,div,span,p,a,mat-option,[role=option]').filter(e => full(vTxt(e))); return all.find(e => ![...e.children].some(c => full(vTxt(c)))); };
+      const opt = await waitFor(findOpt, 20000);
+      if (!opt) throw new Error('provider not in the list: ' + provider);
       localStorage.setItem('vdoPicked', provider + ' => ' + opt.outerHTML.slice(0, 600));
-      vClick(opt);
-      await sleep(600);
-      if (!same(sp.value)) throw new Error('service provider not selected: ' + provider);
+      const picked = () => full(sp.value);
+      vPress(opt);
+      if (!(await waitFor(picked, 3000))) {
+        // second way: choose it with the keyboard
+        sp.focus();
+        [['ArrowDown', 40], ['Enter', 13]].forEach(([key, keyCode]) => sp.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode, which: keyCode, bubbles: true, cancelable: true })));
+        if (!(await waitFor(picked, 3000))) throw new Error('could not select ' + provider + ' from the list');
+      }
     }
     nm.focus(); setNative(nm, station); ['change', 'blur'].forEach(n => nm.dispatchEvent(new Event(n, { bubbles: true }))); await sleep(600);
     if (nm.value !== station) throw new Error('could not fill Name');
@@ -4198,7 +4203,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.8 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.9 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
