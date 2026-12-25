@@ -3076,7 +3076,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.5
+// @version      4.6
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
@@ -3091,7 +3091,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '4.5';
+  const VER = '4.6';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -3934,7 +3934,7 @@
     let last = Date.now();
     const mo = new MutationObserver(ms => { if (ms.some(m => !panel.contains(m.target))) last = Date.now(); });
     mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-    const end = Date.now() + 90000;
+    const end = Date.now() + 20000;
     await sleep(500);
     while (Date.now() < end && !stop && (Date.now() - last < 1500 || vAll('mat-spinner,mat-progress-spinner,mat-progress-bar,[role=progressbar],.spinner').length)) await sleep(250);
     mo.disconnect();
@@ -3945,13 +3945,14 @@
     await vCalm();
     const now = document.body.innerText.match(/currently at:.+? - (.+)/i);
     if (now && now[1].trim() === station) return;
-    document.body.click(); await sleep(400); // close a filter box left open
+    say('   1) open filter'); document.body.click(); await sleep(400); // close a filter box left open
     const before = vAll('input');
     let box = search.parentElement, icon = null;
     for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
     if (!icon) throw new Error('filter button not found');
     (icon.closest('button') || icon).dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const fields = await vNeed(() => { const n = vAll('input').filter(i => !before.includes(i)); return n.length >= 2 ? n : null; }, 'filter fields');
+    say('   2) fill provider and name');
     const sp = fields.find(i => { let p = i; for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const t = (p.textContent || '') + (p.getAttribute('placeholder') || '') + (p.getAttribute('aria-label') || ''); if (/service provider/i.test(t)) return !/^\s*name\s*$/i.test(i.placeholder || ''); } return false; }) || fields[1];
     const nm = fields.find(i => i !== sp);
     // the provider box is often already filled: only change it when it differs
@@ -3967,9 +3968,11 @@
     }
     nm.focus(); setNative(nm, station); ['change', 'blur'].forEach(n => nm.dispatchEvent(new Event(n, { bubbles: true }))); await sleep(600);
     if (nm.value !== station) throw new Error('could not fill Name');
+    say('   3) press APPLY');
     vPress(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
     await vCalm();
     if (vis(nm)) { nm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); const again = vFind(/^apply$/i, 'button'); if (again) again.click(); await vCalm(); }
+    say('   4) find the station' + (vis(nm) ? ' (filter box still open)' : ''));
     const flat = x => x.replace(/\s+/g, ' ').trim().toLowerCase(), want = flat(station);
     const findRow = () => vAll('span,div,p,td,label,mat-radio-button,li').filter(e => flat(e.textContent) === want && e.getBoundingClientRect().right > 230).pop();
     let row = await waitFor(() => stop || findRow(), 20000);
@@ -3978,7 +3981,7 @@
       say('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
       throw new Error(stop ? 'stopped' : 'station in list not found');
     }
-    row.click();
+    say('   5) select and Switch'); row.click();
     const radio = row.parentElement && row.parentElement.parentElement && row.parentElement.parentElement.querySelector('input[type=radio],mat-radio-button,[role=radio]');
     if (radio) radio.click();
     await sleep(500);
@@ -3986,7 +3989,7 @@
     await vCalm();
   }
   async function vRead(station) {
-    location.hash = '#/dispatch/handovers';
+    say('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
@@ -4179,7 +4182,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.5 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.6 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
