@@ -4324,7 +4324,7 @@
       return tr;
     })));
   };
-  const mailQuery = (mu) => 'subject:"FM Daily Handover" "' + mu.split("_").pop() + '"';
+  const mailQuery = (mu) => mu.split("_").pop();
   const steps = {}, mail = {}, idBox = el("vdoGmailId"), say = (t) => { el("vdoMailStatus").textContent = t; el("gmailPinStatus").textContent = t; };
   idBox.value = localStorage.getItem("vdoGmailClientId") || "";
   // a pasted ID often carries a trailing "/" or spaces, which Google rejects
@@ -4373,14 +4373,26 @@
     if (!res.ok) throw new Error("Gmail error " + res.status);
     return res.json();
   };
+  // route name compared without vowels or doubled letters: Mohandissen = Mohandesein, Shubra = Shoubra
+  const skel = (w) => w.toLowerCase().replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
+  const routeOf = (station) => station.replace(/\b(EG|VDO|Flex|Own|Station|6TH)\b/gi, " ").replace(/[^a-z0-9]/gi, "");
+  const sameRoute = (subject, station) => {
+    const key = skel(routeOf(station));
+    const words = subject.replace(/^.*?daily\s+handover/i, "").split(/[^a-z0-9]+/i).filter(Boolean);
+    return !!key && words.some((w, k) => [w, w + (words[k + 1] || "")].some((x) => skel(x) === key || (/^alex/i.test(x) && /^alex/i.test(routeOf(station)))));
+  };
   const handoverMail = async (mu) => {
-    const found = (await gmail("?maxResults=10&q=" + encodeURIComponent(mailQuery(mu)))).messages || [];
+    const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
+    const found = (await gmail("?maxResults=50&q=" + encodeURIComponent(mailQuery(mu)))).messages || [];
+    let other = false;
     for (const m of found) {
       const full = await gmail("/" + m.id + "?format=metadata&metadataHeaders=Subject");
       const head = (full.payload.headers || []).find((h) => h.name.toLowerCase() === "subject");
-      if (head && /^\s*((re|fwd?)\s*:\s*)*fm\s+daily\s+handover/i.test(head.value)) return true;
+      if (!head || !/^\s*((re|fwd?)\s*:\s*)*fm\s+daily\s+handover/i.test(head.value)) continue;
+      if (sameRoute(head.value, station)) return "Has mail";
+      other = true;
     }
-    return false;
+    return other ? "Other route mail" : "No mail";
   };
   // search every MU that has no answer yet, then answer the HMT bot
   const checkMail = async () => {
@@ -4391,7 +4403,7 @@
       let mu;
       while ((mu = results.flatMap((r) => r.mus).find((m) => !mail[m]))) {
         say("Searching " + mu);
-        mail[mu] = (await handoverMail(mu)) ? "Has mail" : "No mail";
+        mail[mu] = await handoverMail(mu);
         draw(); reply();
       }
       reply();
