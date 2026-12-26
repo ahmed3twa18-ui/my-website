@@ -4471,7 +4471,7 @@
     results = []; wanted = window.vdoStations(); Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
     runId = "vdo-" + Date.now();
     const msg = { id: runId, list, mode: "vdo", mail: !!idBox.value.trim(), live: el("vdoLive").checked };
-    if (!msg.live) alert("TEST mode: nothing will be pressed or typed. Turn on \"Press for real\" in the API Key page.");
+    if (!msg.live) msg.live = confirm("Press for real?\n\nOK = the bot presses Ready and SUBMIT.\nCancel = test only, nothing is pressed.");
     let tries = 0;
     clearInterval(timer);
     const push = () => {
