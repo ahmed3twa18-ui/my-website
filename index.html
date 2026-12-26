@@ -3096,7 +3096,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.6
+// @version      5.7
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3113,7 +3113,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.6';
+  const VER = '5.7';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4119,7 +4119,7 @@
     for (let i = 0; box && i < 6; i++, box = box.parentElement) {
       const state = (box.innerText.match(/\b(Draft|Ready)\s*-/) || [])[1];
       const check = box.querySelector('input[type=checkbox],mat-checkbox,[role=checkbox]');
-      if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check };
+      if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check, box, hub: /EG-Network Hub\s*$/m.test(box.innerText), empty: /\(0 packages?\)/i.test(box.innerText) };
     }
     return null;
   }
@@ -4138,19 +4138,47 @@
     }
     return false;
   }
-  const vReady = (job, mu) => vStep(job, mu, 'Ready', async () => {
+  // the pencil of this MU's own row (never a neighbour's)
+  function vPencil(box) {
+    for (let i = 0; box && i < 4; i++, box = box.parentElement) {
+      if ((box.innerText.match(/mu_/g) || []).length > 1) return null;
+      const icon = [...box.querySelectorAll('button,a,i,md-icon,mat-icon,svg,[ng-click]')].filter(vis).find(e => /pencil|edit/i.test(e.outerHTML.slice(0, 300)));
+      if (icon) return icon.closest('button,a,[ng-click]') || icon;
+    }
+    return null;
+  }
+  // edit page > Delivery Info > destination = EG-Network Hub > Ready
+  async function vEditReady(mu, row) {
+    vSay('   open the pencil of ' + mu);
+    vPress(await vNeedIt(() => vPencil(row.box), 'pencil'));
+    await vIdle();
+    if (!/\/edit/.test(location.hash) || !vPage().includes(mu)) throw new Error('the edit page of this MU did not open');
+    vPress(await vNeedIt(() => vFind(/^delivery info$/i, 'a,button,span,div,li,md-tab-item'), 'Delivery Info'));
+    await vIdle();
+    const fields = () => vAll('input:not([type=checkbox]):not([type=radio])');
+    const label = e => [e.placeholder, e.getAttribute('aria-label'), e.value, e.parentElement && e.parentElement.innerText].join(' ');
+    const dest = await vNeedIt(() => { const f = fields(), k = f.findIndex(e => /transport company/i.test(label(e))); return k >= 0 && f[k + 1]; }, 'destination box (under Transport company)');
+    if (/final destination|driver/i.test(dest.placeholder + ' ' + dest.getAttribute('aria-label'))) throw new Error('could not tell which box is the destination');
+    vSay('   choose EG-Network Hub');
+    dest.click(); dest.focus(); setNative(dest, 'EG-Network Hub');
+    dest.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+    vPress(await vNeedIt(() => vAll('li,div,span,md-option,mat-option,[role=option]').find(e => !e.children.length && vTxt(e).trim() === 'EG-Network Hub' && e.getBoundingClientRect().top > dest.getBoundingClientRect().top), 'EG-Network Hub in the list'));
+    await vIdle();
+    const btn = await vNeedIt(() => { const b = vBtn(/^(check|done)?\s*ready$/i); return b && !b.disabled && b; }, 'enabled Ready button');
+    vSay('   press Ready'); vPress(btn);
+    await vIdle();
+  }
+  const vReady = (job, mu, empty) => vStep(job, mu, 'Ready', async () => {
+    if (!location.hash.startsWith('#/dispatch/handovers')) location.hash = '#/dispatch/handovers';
     await vIdle();
     const row = await vNeedIt(() => vMuRow(mu), 'MU row with a Draft/Ready mark');
-    if (row.state === 'Ready') return 'Ready';
-    if (!/\b0 selected\b/i.test(vPage())) throw new Error('something is already selected - clear the selection');
-    if (!job.live) return 'TEST: would press Ready';
-    vPress(row.check.querySelector('input') || row.check);
-    if (!(await waitFor(() => /\b1 selected\b/i.test(vPage()), 10000))) throw new Error('the box was not ticked');
-    const btn = await vNeedIt(() => vBtn(/^(check|done)?\s*ready$/i), 'Ready button');
-    if (!/\b1 selected\b/i.test(vPage())) throw new Error('more than one MU is selected');
-    vPress(btn);
+    if (row.empty) { empty.add(mu); return 'skipped: 0 packages'; }
+    if (row.state === 'Ready' && row.hub) return 'Ready';
+    if (!job.live) return 'TEST: would set EG-Network Hub and press Ready';
+    await vEditReady(mu, row);
+    location.hash = '#/dispatch/handovers';
     await vIdle();
-    if (!(await waitFor(() => (vMuRow(mu) || {}).state === 'Ready', 60000))) throw new Error('pressed Ready but the MU does not show Ready');
+    if (!(await waitFor(() => { const r = vMuRow(mu); return r && r.state === 'Ready' && r.hub; }, 60000))) throw new Error('the list does not show Ready to EG-Network Hub');
     return 'Ready';
   });
   async function vOpenReverse() {
@@ -4184,10 +4212,11 @@
     return 'Done';
   });
   async function vAfterMail(job, res) {
-    const mine = res.mus.filter((mu, k) => res.mail[k] === 'Has mail');
-    res.mus.forEach((mu, k) => { if (res.mail[k] === 'Has mail') return; vSay('   SKIPPED ' + mu + ' because: ' + res.mail[k]); sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped' }); });
-    for (const mu of mine) if (!(await vReady(job, mu))) return;
-    for (const mu of mine) if (!(await vReverse(job, mu))) return;
+    const mine = res.mus.filter((mu, k) => /^(Has mail|No mail needed)$/.test(res.mail[k]));
+    res.mus.forEach((mu, k) => { if (mine.includes(mu)) return; vSay('   SKIPPED ' + mu + ' because: ' + res.mail[k]); sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped' }); });
+    const empty = new Set();
+    for (const mu of mine) if (!(await vReady(job, mu, empty))) return;
+    for (const mu of mine) if (!empty.has(mu) && !(await vReverse(job, mu))) return;
   }
   function onQueue(d) {
     linked = true;
@@ -4424,6 +4453,8 @@
   };
   const handoverMail = async (mu) => {
     const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
+    const noMail = ["6thoctober", "downtown", "tanta", "faisal", "shoubra", "mohandesein", "gesralsuez"].map((n) => "eg-own-" + n + "-station");
+    if (noMail.includes(station.replace(/\s+/g, "").toLowerCase())) return "No mail needed";
     let found = [];
     // try the searchable forms before saying there is no mail
     for (const q of [mailQuery(mu), mu, mu.split("_").pop()]) {
@@ -4475,7 +4506,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.6 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.7 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
