@@ -506,7 +506,7 @@
           <button type="button" class="btn btn-secondary" id="vdoStop">Stop</button></div>
         <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th></tr></thead><tbody id="vdoBody"></tbody></table></div>
         <div class="card-head" style="margin-top:18px;"><h2>Movable Units</h2><button type="button" class="btn btn-secondary" id="vdoCopyMu">Copy all MUs</button><button type="button" class="btn btn-secondary" id="vdoMail">Check Gmail</button></div>
-        <div style="margin:6px 0"><input id="vdoGmailId" placeholder="Google OAuth Client ID (paste once)" style="width:100%;max-width:520px"> <span id="vdoMailStatus"></span></div>
+        <div style="margin:6px 0"> <span id="vdoMailStatus"></span></div>
         <div class="mini-table-shell"><table><thead><tr><th>Station</th><th>Movable Unit</th><th>Status</th><th>Mail</th></tr></thead><tbody id="vdoMuBody"></tbody></table></div>
       </div>
     </div>
@@ -667,6 +667,22 @@
             <button type="button" class="btn btn-danger" id="clearKeyBtn">Clear Key</button>
           </div>
           </form>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2><label for="vdoGmailId">Gmail Client ID</label></h2>
+            <span id="gmailPinStatus" class="pill waiting">Not pinned</span>
+          </div>
+          <div class="key-field" style="grid-template-columns:1fr;">
+            <input type="text" id="vdoGmailId" placeholder="....apps.googleusercontent.com" autocomplete="off" spellcheck="false" style="width:100%;" />
+          </div>
+          <div class="key-controls">
+            <button type="button" class="btn btn-primary" id="gmailPinBtn">Pin ID</button>
+            <button type="button" class="btn btn-danger" id="gmailClearBtn">Clear ID</button>
+          </div>
+          <div class="key-controls" style="grid-template-columns:1fr;">
+            <button type="button" class="btn btn-secondary" id="gmailConnectBtn">Connect Gmail</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-head"><h2>Saved Data</h2></div>
@@ -4226,9 +4242,23 @@
       return tr;
     })));
   };
-  const mail = {}, idBox = el("vdoGmailId"), say = (t) => { el("vdoMailStatus").textContent = t; };
+  const mail = {}, idBox = el("vdoGmailId"), say = (t) => { el("vdoMailStatus").textContent = t; el("gmailPinStatus").textContent = t; };
   idBox.value = localStorage.getItem("vdoGmailClientId") || "";
-  idBox.onchange = () => localStorage.setItem("vdoGmailClientId", idBox.value.trim());
+  // a pasted ID often carries a trailing "/" or spaces, which Google rejects
+  const cleanId = (v) => v.replace(/\s+/g, "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  const pinState = () => { el("gmailPinStatus").textContent = localStorage.getItem("vdoGmailClientId") ? "Pinned \u2713" : "Not pinned"; };
+  const pinId = () => {
+    idBox.value = cleanId(idBox.value);
+    if (idBox.value) localStorage.setItem("vdoGmailClientId", idBox.value); else localStorage.removeItem("vdoGmailClientId");
+    pinState();
+  };
+  idBox.value = cleanId(idBox.value); idBox.onchange = pinId; el("gmailPinBtn").onclick = pinId; pinState();
+  el("gmailClearBtn").onclick = () => { idBox.value = ""; pinId(); };
+  el("gmailConnectBtn").onclick = () => {
+    pinId();
+    if (!/\.apps\.googleusercontent\.com$/.test(idBox.value)) return void (el("gmailPinStatus").textContent = "Paste the Client ID first");
+    signIn(() => { el("gmailPinStatus").textContent = "Gmail connected \u2713"; checkMail(); });
+  };
   const gis = document.createElement("script");
   gis.src = "https://accounts.google.com/gsi/client"; gis.async = true; document.head.append(gis);
   let token = "", tokenEnd = 0, busy = false;
