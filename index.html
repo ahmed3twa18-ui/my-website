@@ -3096,7 +3096,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.3
+// @version      5.4
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3113,7 +3113,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.3';
+  const VER = '5.4';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4042,10 +4042,10 @@
   async function vRead(station) {
     vSay('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
-    await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
+    await vNeed(() => /movable unit management/i.test(document.body.innerText) && vPage().includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
     const esc = station.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return [...new Set(document.body.innerText.match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
+    return [...new Set(vPage().match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
   }
   const vSave = j => localStorage.setItem(VJ, JSON.stringify(j));
   async function vRun(job) {
@@ -4110,7 +4110,7 @@
   const vIdle = async () => { await sleep(700); if (!(await waitFor(() => !vBusy(), 90000))) throw new Error('page is still loading'); };
   const vBtn = re => vAll('button,[role=button],[role=tab],a').find(e => re.test(vTxt(e).trim()));
   const vNeedIt = async (fn, what) => { const x = await waitFor(fn, 30000); if (!x) throw new Error(what + ' not found'); return x; };
-  const vPage = () => document.body.innerText;
+  const vPage = () => { const d = panel.style.display; panel.style.display = 'none'; const t = document.body.innerText; panel.style.display = d; return t; };
   function vMuRow(mu) {
     const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
     let box = leaf;
@@ -4166,7 +4166,7 @@
   const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
     if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
-    const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
+    const key = await vNeedIt(() => kbEl() || vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
     if (!job.live) return 'TEST: would add to reverse';
     vPress(key);
     const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
@@ -4468,7 +4468,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.4 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
