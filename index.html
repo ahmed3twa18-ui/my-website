@@ -3096,7 +3096,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.5
+// @version      5.6
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3113,7 +3113,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.5';
+  const VER = '5.6';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4064,7 +4064,7 @@
       sendTool({ type: 'vdo-result', id: job.id, results: job.results });
       if (!res.mus.length) vSay('   SKIPPED ' + station + ' because: no MU was read on its page');
       if (!job.mail && res.mus.length) { vSay('   SKIPPED because: no Gmail Client ID in the tool'); res.mus.forEach(mu => sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped: no Gmail Client ID' })); }
-      if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { say('Stopped: ' + e.message); } }
+      if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { stop = true; say('RED FLAG, stopped on ' + station + ': ' + e.message); sendTool({ type: 'vdo-flag', id: job.id, mu: station, text: 'stopped: ' + e.message }); } }
     }
     if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
     localStorage.removeItem(VJ); running = false; say('VDO finished.');
@@ -4154,12 +4154,14 @@
     return 'Ready';
   });
   async function vOpenReverse() {
-    location.hash = '#/receive/linehauls';
+    vSay('   7) open Line haul movements'); location.hash = '#/receive/linehauls';
     await vIdle();
     const radio = await vNeedIt(() => vAll('input[type=radio],mat-radio-button,[role=radio]')[0] || document.querySelector('input[type=radio]'), 'line haul');
-    vPress(radio);
+    vSay('   8) select the first line haul'); vPress(radio);
+    vSay('   9) press VIEW');
     vPress(await vNeedIt(() => vBtn(/^view$/i), 'VIEW button'));
     await vIdle();
+    vSay('   10) open REVERSE MOVABLE UNITS');
     vPress(await vNeedIt(() => vBtn(/^reverse movable units$/i), 'REVERSE MOVABLE UNITS tab'));
     await vIdle();
     const add = await vNeedIt(() => document.querySelector('mat-slide-toggle input,input[role=switch],[role=switch]'), 'ADD MODE switch');
@@ -4170,12 +4172,12 @@
     if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
     const key = await vNeedIt(() => kbEl() || vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
     if (!job.live) return 'TEST: would add to reverse';
-    vPress(key);
+    vSay('   11) press the keyboard button'); vPress(key);
     const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
-    box.focus(); setNative(box, mu);
+    vSay('   12) type ' + mu); box.focus(); setNative(box, mu);
     const submit = await vNeedIt(() => vAll('button').find(b => /^submit$/i.test(vTxt(b).trim()) && !b.disabled), 'SUBMIT button');
     if (box.value !== mu) throw new Error('barcode text is different');
-    vPress(submit);
+    vSay('   13) press SUBMIT'); vPress(submit);
     await vIdle();
     const close = vBtn(/^close$/i); if (close) vPress(close);
     if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vPage().includes(mu), 30000))) throw new Error('submitted but the MU is not in the list');
@@ -4373,6 +4375,7 @@
     if (idBox.value) localStorage.setItem("vdoGmailClientId", idBox.value); else localStorage.removeItem("vdoGmailClientId");
     pinState();
   };
+  el("vdoLive").checked = localStorage.getItem("vdoLive") === "1"; el("vdoLive").onchange = () => localStorage.setItem("vdoLive", el("vdoLive").checked ? "1" : "");
   idBox.value = cleanId(idBox.value); idBox.onchange = pinId; el("gmailPinBtn").onclick = pinId; pinState();
   el("gmailClearBtn").onclick = () => { idBox.value = ""; pinId(); };
   el("gmailConnectBtn").onclick = () => {
@@ -4468,10 +4471,11 @@
     results = []; wanted = window.vdoStations(); Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
     runId = "vdo-" + Date.now();
     const msg = { id: runId, list, mode: "vdo", mail: !!idBox.value.trim(), live: el("vdoLive").checked };
+    if (!msg.live) alert("TEST mode: nothing will be pressed or typed. Turn on \"Press for real\" in the API Key page.");
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.5 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.6 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
