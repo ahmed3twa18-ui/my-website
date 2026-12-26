@@ -504,12 +504,9 @@
           <button type="button" class="btn btn-primary" id="vdoOpen">Open HMT</button>
           <button type="button" class="btn btn-primary" id="vdoStart">Start MU check</button>
           <button type="button" class="btn btn-secondary" id="vdoStop">Stop</button></div>
-        <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th><th></th></tr></thead><tbody id="vdoBody"></tbody></table></div>
+        <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th></tr></thead><tbody id="vdoBody"></tbody></table></div>
         <div class="card-head" style="margin-top:18px;"><h2>Movable Units</h2><button type="button" class="btn btn-secondary" id="vdoCopyMu">Copy all MUs</button><button type="button" class="btn btn-secondary" id="vdoMail">Check Gmail</button></div>
-        
-        <div id="vdoFlag" style="display:none;color:#c0182b;font-weight:600;margin:6px 0">🚩 <span id="vdoFlagText"></span> <button type="button" class="btn btn-danger" id="vdoResume">Solved - continue</button></div>
-        <div style="margin:6px 0"> <span id="vdoMailStatus"></span></div>
-        <div class="mini-table-shell"><table><thead><tr><th>Station</th><th>Movable Unit</th><th>Status</th><th>Mail</th></tr></thead><tbody id="vdoMuBody"></tbody></table></div>
+        <div class="mini-table-shell"><table><thead><tr><th>Station</th><th>Movable Unit</th><th>Status</th></tr></thead><tbody id="vdoMuBody"></tbody></table></div>
       </div>
     </div>
 
@@ -669,23 +666,6 @@
             <button type="button" class="btn btn-danger" id="clearKeyBtn">Clear Key</button>
           </div>
           </form>
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <h2><label for="vdoGmailId">Gmail Client ID</label></h2>
-            <span id="gmailPinStatus" class="pill waiting">Not pinned</span>
-          </div>
-          <div class="key-field" style="grid-template-columns:1fr;">
-            <input type="text" id="vdoGmailId" placeholder="....apps.googleusercontent.com" autocomplete="off" spellcheck="false" style="width:100%;" />
-          </div>
-          <div class="key-controls">
-            <button type="button" class="btn btn-primary" id="gmailPinBtn">Pin ID</button>
-            <button type="button" class="btn btn-danger" id="gmailClearBtn">Clear ID</button>
-          </div>
-          <div class="key-controls" style="grid-template-columns:1fr;">
-            <button type="button" class="btn btn-secondary" id="gmailConnectBtn">Connect Gmail</button>
-          </div>
-          <label style="display:block;margin:6px 0"><input type="checkbox" id="vdoLive"> Press for real (off = test only, presses nothing)</label>
         </div>
         <div class="card">
           <div class="card-head"><h2>Saved Data</h2></div>
@@ -3096,10 +3076,10 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.3
+// @version      4.7
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
-// @match        https://mail.google.com/*
+// @match        https://mail.google.com/mail/*
 // @match        https://ahmed3twa18-ui.github.io/*
 // @match        https://ahmedaymanahmedext-source.github.io/*
 // @match        file:///*
@@ -3107,24 +3087,15 @@
 // @match        file:///C:/Users/User/Desktop/Transportation_Tool%20(26).html
 // @grant        GM_setValue
 // @grant        GM_getValue
-// @grant        window.focus
 // @grant        GM_addValueChangeListener
 // @run-at       document-idle
 // ==/UserScript==
 (function () {
+  if (location.hostname === 'mail.google.com') return;
   'use strict';
-  const VER = '5.3';
+  const VER = '4.7';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
-  if (location.hostname === 'mail.google.com') {
-    if (window.top !== window || !HAS_GM) return;
-    if (Date.now() - GM_getValue('gmail_claim', 0) < 60000) { sessionStorage.setItem('vdoTab', '1'); GM_setValue('gmail_claim', 0); }
-    if (sessionStorage.getItem('vdoTab')) GM_addValueChangeListener('gmail_go', (n, o, v, remote) => {
-      if (!remote || !v) return;
-      location.hash = v.hash; GM_setValue('gmail_claim', 0); GM_setValue('gmail_ack', { n: v.n }); window.focus();
-    });
-    return;
-  }
   if (!ON_HMT) { bridge(); return; }
   if (window.__hmtExc) return;
   window.__hmtExc = true;
@@ -3137,13 +3108,10 @@
     window.addEventListener('message', e => {
       const d = e.data;
       if (!d || e.origin !== location.origin) return;
-      if (d.type === 'mu-bridge-queue' && Array.isArray(d.list)) GM_setValue('hmt_queue', { list: d.list, id: d.id, auto: d.auto, mode: d.mode, mail: d.mail, live: d.live, t: Date.now() });
-      else if (d.type === 'mu-bridge-mail') GM_setValue('hmt_mail', { id: d.id, answers: d.answers, resume: d.resume, t: Date.now() });
+      if (d.type === 'mu-bridge-queue' && Array.isArray(d.list)) GM_setValue('hmt_queue', { list: d.list, id: d.id, auto: d.auto, mode: d.mode, t: Date.now() });
       else if (d.type === 'mu-bridge-stop') GM_setValue('hmt_stop', { t: Date.now() });
-      else if (d.type === 'mu-bridge-gmail') { GM_setValue('gmail_claim', Date.now()); GM_setValue('gmail_go', { hash: d.hash, n: d.n }); }
       else if (d.type === 'mu-bridge-ping') toPage({ type: 'hmt-bridge' });
     });
-    GM_addValueChangeListener('gmail_ack', (n, o, v, remote) => { if (remote && v) toPage({ type: 'gmail-ack', n: v.n }); });
     GM_addValueChangeListener('hmt_out', (n, o, v, remote) => { if (remote && v && v.msg) toPage(v.msg); });
     toPage({ type: 'hmt-bridge' });
   }
@@ -3953,7 +3921,7 @@
     say('New line haul is ready. Adding ' + d.list.length + ' MUs ...');
     runLh('lh');
   }
-  function remoteStop() { stop = true; localStorage.removeItem(VJ); say('Stop pressed in the tool.'); if (!running) sendTool({ type: 'hmt-done', stopped: true }); }
+  function remoteStop() { stop = true; say('Stop pressed in the tool.'); if (!running) sendTool({ type: 'hmt-done', stopped: true }); }
   if (HAS_GM) GM_addValueChangeListener('hmt_stop', (n, o, v, remote) => { if (remote && v) remoteStop(); });
   /* ---------- VDO: switch hub, read Movable Units. Clicks only: filter, Apply, the station row, Switch. Never CREATE. ---------- */
   const VJ = 'hmtVdoJob';
@@ -3973,66 +3941,49 @@
     while (Date.now() < end && !stop && (Date.now() - last < 1500 || vAll('mat-spinner,mat-progress-spinner,mat-progress-bar,[role=progressbar],.spinner').length)) await sleep(250);
     mo.disconnect();
   }
-  let vNow = '';
-  const vSay = t => { say(t); sendTool({ type: 'vdo-progress', text: vNow + ' - ' + t.trim() }); };
   async function vSwitch(station, provider) {
     location.hash = '#/hubs';
     const search = await vNeed(() => /^#\/hubs/.test(location.hash) && /switch hub/i.test(document.body.innerText) && vAll('input:not([type=radio]):not([type=checkbox])')[0], 'Switch Hub page');
     await vCalm();
     const now = document.body.innerText.match(/currently at:.+? - (.+)/i);
     if (now && now[1].trim() === station) return;
-    vSay('   1) open filter');
-    const textInputs = () => vAll('input:not([type=radio]):not([type=checkbox])').filter(i => i !== search);
-    const isOpen = () => textInputs().length >= 2 && !!vFind(/^apply$/i, 'button,span');
-    if (!isOpen()) {
-      let box = search.parentElement, icon = null;
-      for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
-      if (!icon) throw new Error('filter button not found');
-      (icon.closest('button') || icon).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    }
-    const fields = await vNeed(() => isOpen() ? textInputs() : null, 'filter fields');
-    vSay('   2) fill provider and name');
+    say('   1) open filter'); document.body.click(); await sleep(400); // close a filter box left open
+    const before = vAll('input');
+    let box = search.parentElement, icon = null;
+    for (let i = 0; i < 5 && box && !icon; i++, box = box.parentElement) icon = [...box.querySelectorAll('mat-icon,[class*=filter],svg,i')].filter(vis).filter(e => /filter|tune/i.test(vTxt(e) + ' ' + (e.getAttribute('class') || '') + ' ' + (e.getAttribute('data-testid') || ''))).pop();
+    if (!icon) throw new Error('filter button not found');
+    (icon.closest('button') || icon).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const fields = await vNeed(() => { const n = vAll('input').filter(i => !before.includes(i)); return n.length >= 2 ? n : null; }, 'filter fields');
+    say('   2) fill provider and name');
     const sp = fields.find(i => { let p = i; for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const t = (p.textContent || '') + (p.getAttribute('placeholder') || '') + (p.getAttribute('aria-label') || ''); if (/service provider/i.test(t)) return !/^\s*name\s*$/i.test(i.placeholder || ''); } return false; }) || fields[1];
     const nm = fields.find(i => i !== sp);
     // the provider box is often already filled: only change it when it differs
     // "DEFACTO" in the sheet is "(EG) DeFacto" in HMT: ignore the country prefix, case and punctuation
     const key = x => x.replace(/^\s*\(\w{2}\)\s*/, '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const same = x => key(x) === key(provider);
-    // typed text is not a selection: keep it only if it is a full list value, like "(EG) Jumia Services"
-    if (!(same(sp.value) && /^\s*\(\w{2}\)/.test(sp.value))) {
-      sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider.replace(/^\s*\(\w{2}\)\s*/, ''));
-      sp.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-      // the list shows a country title ("Egypt") then the real row, like "(EG) DeFacto": press that row
-      const full = x => /^\s*\(\w{2}\)/.test(x) && same(x);
-      const findOpt = () => { const all = vAll('li,div,span,p,a,mat-option,[role=option]').filter(e => full(vTxt(e))); return all.find(e => ![...e.children].some(c => full(vTxt(c)))); };
-      const opt = await waitFor(findOpt, 20000);
-      if (!opt) throw new Error('provider not in the list: ' + provider);
-      localStorage.setItem('vdoPicked', provider + ' => ' + opt.outerHTML.slice(0, 600));
-      const picked = () => full(sp.value);
-      vPress(opt);
-      if (!(await waitFor(picked, 3000))) {
-        // second way: choose it with the keyboard
-        sp.focus();
-        [['ArrowDown', 40], ['Enter', 13]].forEach(([key, keyCode]) => sp.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode, which: keyCode, bubbles: true, cancelable: true })));
-        if (!(await waitFor(picked, 3000))) throw new Error('could not select ' + provider + ' from the list');
-      }
+    if (!same(sp.value)) {
+      sp.focus(); sp.click(); setNative(sp, ''); await sleep(300); setNative(sp, provider);
+      const opt = await waitFor(() => vAll('[role=option],mat-option,li').find(e => same(vTxt(e))) || vAll('span,div').find(e => !e.children.length && same(vTxt(e))), 20000);
+      if (opt) vClick(opt);
+      await sleep(600);
+      if (!same(sp.value)) throw new Error('service provider not in list: ' + provider);
     }
     nm.focus(); setNative(nm, station); ['change', 'blur'].forEach(n => nm.dispatchEvent(new Event(n, { bubbles: true }))); await sleep(600);
     if (nm.value !== station) throw new Error('could not fill Name');
-    vSay('   3) press APPLY');
+    say('   3) press APPLY');
     vPress(await vNeed(() => vFind(/^apply$/i, 'button,span'), 'APPLY'));
     await vCalm();
     if (vis(nm)) { nm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); const again = vFind(/^apply$/i, 'button'); if (again) again.click(); await vCalm(); }
-    vSay('   4) find the station' + (vis(nm) ? ' (filter box still open)' : ''));
+    say('   4) find the station' + (vis(nm) ? ' (filter box still open)' : ''));
     const flat = x => x.replace(/\s+/g, ' ').trim().toLowerCase(), want = flat(station);
     const findRow = () => vAll('span,div,p,td,label,mat-radio-button,li').filter(e => flat(e.textContent) === want && e.getBoundingClientRect().right > 230).pop();
     let row = await waitFor(() => stop || findRow(), 20000);
     if (!row && !stop) { const s = vFind(/^search$/i, 'button,span'); if (s) { vPress(s); await vCalm(); } row = await waitFor(findRow, 20000); }
     if (!row || row === true) {
-      vSay('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
+      say('   on screen: ' + [...document.querySelectorAll('input[type=radio]')].slice(0, 3).map(r => vTxt(r.closest('div,li,tr').parentElement).slice(0, 60)).join(' | ') + (vis(nm) ? ' (filter box still open)' : ''));
       throw new Error(stop ? 'stopped' : 'station in list not found');
     }
-    vSay('   5) select and Switch'); row.click();
+    say('   5) select and Switch'); row.click();
     const radio = row.parentElement && row.parentElement.parentElement && row.parentElement.parentElement.querySelector('input[type=radio],mat-radio-button,[role=radio]');
     if (radio) radio.click();
     await sleep(500);
@@ -4040,7 +3991,7 @@
     await vCalm();
   }
   async function vRead(station) {
-    vSay('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
+    say('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
@@ -4054,26 +4005,24 @@
       const [station, provider] = job.list[job.i].split('|');
       const res = { station, mus: [], error: '' };
       job.t = Date.now(); vSave(job);
-      vNow = (job.i + 1) + '/' + job.list.length + ' ' + station; vSay('VDO ' + vNow);
+      say('VDO ' + (job.i + 1) + '/' + job.list.length + ': ' + station);
       for (let a = 0; a < 2 && !stop; a++) {
         try { res.error = ''; await vSwitch(station, provider); res.mus = await vRead(station); break; }
-        catch (e) { res.error = String(e.message).slice(0, 150); vSay('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
+        catch (e) { res.error = String(e.message).slice(0, 150); say('   ' + res.error + (a ? '' : ' - trying again')); job.t = Date.now(); vSave(job); await vCalm(); }
       }
-      if (stop) break;
       job.i++; job.results.push(res); vSave(job);
-      sendTool({ type: 'vdo-result', id: job.id, results: job.results });
-      if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { say('Stopped: ' + e.message); } }
+      sendTool({ type: 'vdo-result', results: job.results });
     }
-    if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
+    if (job.home && !stop) { try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
     localStorage.removeItem(VJ); running = false; say('VDO finished.');
-    sendTool({ type: 'vdo-done', id: job.id, results: job.results });
+    sendTool({ type: 'vdo-done', results: job.results });
   }
-  async function vStart(list, id, mail, live) {
+  async function vStart(list) {
     running = true;
     if (HAS_GM && typeof GM_getValue === 'function') {
       const me = Math.random(), l = GM_getValue('vdo_lock', null);
-      if (l && l.id === id && Date.now() - l.t < 4000) { running = false; return; }
-      GM_setValue('vdo_lock', { me, id, t: Date.now() }); await sleep(700);
+      if (l && Date.now() - l.t < 4000) { running = false; return; }
+      GM_setValue('vdo_lock', { me, t: Date.now() }); await sleep(700);
       if (GM_getValue('vdo_lock', {}).me !== me) { running = false; return; }
     }
     let home = null;
@@ -4082,108 +4031,9 @@
       const m = await waitFor(() => document.body.innerText.match(/currently at:\s*(.+?) - (.+)/i), 10000);
       if (m) home = [m[1].trim(), m[2].trim()];
     } catch (e) {}
-    if (lastId !== id || stop) { running = false; return; }
-    vRun({ id, mail, live, list, i: 0, results: [], home, t: Date.now() });
+    vRun({ list, i: 0, results: [], home, t: Date.now() });
   }
 
-  let mailBox = null;
-  const onMail = m => { if (m && m.answers) mailBox = m; };
-  if (HAS_GM) GM_addValueChangeListener('hmt_mail', (n, o, v, remote) => { if (remote) onMail(v); });
-  window.addEventListener('message', e => { if (e.data && e.data.type === 'hmt-mail') onMail(e.data); });
-  // stay on this station until the tool has answered for every MU
-  async function vWaitMail(job, res) {
-    const answered = () => mailBox && mailBox.id === job.id && res.mus.every(mu => mailBox.answers[mu]);
-    vSay('   waiting for the mail answer');
-    let last = Date.now();
-    while (!answered() && !stop) {
-      await sleep(500);
-      if (Date.now() - last > 5000) { last = Date.now(); sendTool({ type: 'vdo-result', id: job.id, results: job.results }); }
-    }
-    if (stop) return;
-    res.mail = res.mus.map(mu => mailBox.answers[mu]);
-    vSay('   mail: ' + res.mus.map((mu, k) => mu + ' = ' + res.mail[k]).join(', '));
-    await vAfterMail(job, res);
-  }
-  // ---- after the mail answer: Ready, then reverse MUs on the first line haul ----
-  // Fixed rules only. Anything unexpected raises a red flag and waits for the user.
-  const vBusy = () => vAll('[role=progressbar],mat-spinner,mat-progress-spinner,mat-progress-bar,[class*=spinner]').length > 0;
-  const vIdle = async () => { await sleep(700); if (!(await waitFor(() => !vBusy(), 90000))) throw new Error('page is still loading'); };
-  const vBtn = re => vAll('button,[role=button],[role=tab],a').find(e => re.test(vTxt(e).trim()));
-  const vNeedIt = async (fn, what) => { const x = await waitFor(fn, 30000); if (!x) throw new Error(what + ' not found'); return x; };
-  const vPage = () => document.body.innerText;
-  function vMuRow(mu) {
-    const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
-    let box = leaf;
-    for (let i = 0; box && i < 6; i++, box = box.parentElement) {
-      const state = (box.innerText.match(/\b(Draft|Ready)\s*-/) || [])[1];
-      const check = box.querySelector('input[type=checkbox],mat-checkbox,[role=checkbox]');
-      if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check };
-    }
-    return null;
-  }
-  async function vStep(job, mu, name, fn) {
-    while (!stop) {
-      try { const out = await fn(); sendTool({ type: 'vdo-step', id: job.id, mu, state: out }); vSay('   ' + mu + ': ' + out); return true; }
-      catch (e) {
-        if (stop) return false;
-        const text = name + ': ' + e.message, seen = (mailBox && mailBox.resume) || 0;
-        vSay('   RED FLAG ' + mu + ' - ' + text);
-        for (let n = 0; !stop && !(mailBox && mailBox.resume > seen); n++) {
-          if (n % 10 === 0) sendTool({ type: 'vdo-flag', id: job.id, mu, text });
-          await sleep(500);
-        }
-      }
-    }
-    return false;
-  }
-  const vReady = (job, mu) => vStep(job, mu, 'Ready', async () => {
-    await vIdle();
-    const row = await vNeedIt(() => vMuRow(mu), 'MU row with a Draft/Ready mark');
-    if (row.state === 'Ready') return 'Ready';
-    if (!/\b0 selected\b/i.test(vPage())) throw new Error('something is already selected - clear the selection');
-    if (!job.live) return 'TEST: would press Ready';
-    vPress(row.check.querySelector('input') || row.check);
-    if (!(await waitFor(() => /\b1 selected\b/i.test(vPage()), 10000))) throw new Error('the box was not ticked');
-    const btn = await vNeedIt(() => vBtn(/^(check|done)?\s*ready$/i), 'Ready button');
-    if (!/\b1 selected\b/i.test(vPage())) throw new Error('more than one MU is selected');
-    vPress(btn);
-    await vIdle();
-    if (!(await waitFor(() => (vMuRow(mu) || {}).state === 'Ready', 60000))) throw new Error('pressed Ready but the MU does not show Ready');
-    return 'Ready';
-  });
-  async function vOpenReverse() {
-    location.hash = '#/receive/linehauls';
-    await vIdle();
-    const radio = await vNeedIt(() => vAll('input[type=radio],mat-radio-button,[role=radio]')[0] || document.querySelector('input[type=radio]'), 'line haul');
-    vPress(radio);
-    vPress(await vNeedIt(() => vBtn(/^view$/i), 'VIEW button'));
-    await vIdle();
-    vPress(await vNeedIt(() => vBtn(/^reverse movable units$/i), 'REVERSE MOVABLE UNITS tab'));
-    await vIdle();
-    const add = await vNeedIt(() => document.querySelector('mat-slide-toggle input,input[role=switch],[role=switch]'), 'ADD MODE switch');
-    if (!(add.checked || add.getAttribute('aria-checked') === 'true')) throw new Error('ADD MODE is off');
-  }
-  const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
-    if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
-    if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
-    const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
-    if (!job.live) return 'TEST: would add to reverse';
-    vPress(key);
-    const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
-    box.focus(); setNative(box, mu);
-    const submit = await vNeedIt(() => vAll('button').find(b => /^submit$/i.test(vTxt(b).trim()) && !b.disabled), 'SUBMIT button');
-    if (box.value !== mu) throw new Error('barcode text is different');
-    vPress(submit);
-    await vIdle();
-    const close = vBtn(/^close$/i); if (close) vPress(close);
-    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vPage().includes(mu), 30000))) throw new Error('submitted but the MU is not in the list');
-    return 'Done';
-  });
-  async function vAfterMail(job, res) {
-    const mine = res.mus.filter((mu, k) => res.mail[k] === 'Has mail');
-    for (const mu of mine) if (!(await vReady(job, mu))) return;
-    for (const mu of mine) if (!(await vReverse(job, mu))) return;
-  }
   function onQueue(d) {
     linked = true;
     const mode = d.mode === 'dlh' ? 'lh' : (d.mode || 'exc');
@@ -4192,7 +4042,7 @@
     lastId = d.id || null;
     if (d.mode === 'vdo') {
       stop = true; say('New VDO list: stopping the old one ...');
-      (async () => { for (let i = 0; i < 360 && running; i++) await sleep(250); if (lastId !== d.id || running) return; localStorage.removeItem(VJ); stop = false; vStart(d.list, d.id, d.mail, d.live); })();
+      (async () => { for (let i = 0; i < 360 && running; i++) await sleep(250); if (lastId !== d.id || running) return; localStorage.removeItem(VJ); stop = false; vStart(d.list); })();
       return;
     }
     if (running) { say('Busy with the current run. Press Stop, then send again.'); return; }
@@ -4250,7 +4100,6 @@
     out.push('INPUTS: ' + [...document.querySelectorAll('input,textarea')].filter(e => vis(e) && !panel.contains(e)).slice(0, 4).map(e => snip(e, 200)).join(' || '));
     const ml = [...document.querySelectorAll('div,span,a,td')].find(e => vis(e) && !panel.contains(e) && e.children.length === 0 && /^\s*mu_/i.test(e.textContent));
     out.push('MU ROW: ' + (ml ? snip(ml.parentElement && ml.parentElement.parentElement, 1200) : '(no MU row on the page)'));
-    { const ap = [...document.querySelectorAll('button')].find(e => vis(e) && !panel.contains(e) && /^\s*apply\s*$/i.test(e.textContent)); let bx = ap; for (let i = 0; i < 6 && bx && bx.querySelectorAll('input').length < 2; i++) bx = bx.parentElement; out.push('FILTER BOX: ' + (bx ? snip(bx, 4000) : '(filter box is not open)')); out.push('PICKED PROVIDER OPTION: ' + (localStorage.getItem('vdoPicked') || '(none)')); }
     out.push('SAVED SELECTORS: ' + JSON.stringify(sel));
     out.push('LOG (last 60 lines):\n' + $$('hxl').textContent.split('\n').slice(-60).join('\n'));
     const hx = [...document.querySelectorAll('th,td,div,span')].find(e => vis(e) && !panel.contains(e) && e.children.length === 0 && e.textContent.trim().toLowerCase() === 'updated by');
@@ -4261,7 +4110,87 @@
   say('Keyboard button: ' + (findKb() ? 'found' : 'NOT found (use Pick keyboard button)'));
   say('Details arrow: ' + (findArrow() ? 'saved' : 'not set yet (use Pick details arrow)'));
   // HMT may reload the page on a hub switch: carry on where the job stopped
-  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => { if (!running && !lastId && localStorage.getItem(VJ)) vRun(j); }, 2500); } catch (e) {}
+  try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => vRun(j), 2500); } catch (e) {}
+})();
+
+/* ---------- Gmail check for the VDO Movable Units (read only) ---------- */
+(() => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const shown = e => e && e.getClientRects().length > 0;
+  // the part Gmail can search, e.g. Station_1798275050371
+  const term = mu => (mu.match(/[^-_ ]+_\d+$/) || [mu])[0];
+
+  if (location.hostname === 'hmt-services.jumia.com') return;
+  if (location.hostname === 'mail.google.com') {
+    if (window.name === 'vdoMail' || /[?&]vdo=1/.test(location.href)) sessionStorage.setItem('vdoMail', '1');
+    if (!sessionStorage.getItem('vdoMail')) return;   // never touch your normal mail tabs
+    const verdict = () => {
+      const main = [...document.querySelectorAll('[role=main]')].find(shown);
+      if (!main) return '';
+      if ([...main.querySelectorAll('tr.zA')].some(shown)) return 'yes';
+      if (/No messages matched|لم تتطابق|لا توجد رسائل/i.test(main.innerText)) return 'no';
+      return '';
+    };
+    const check = async mu => {
+      location.hash = '#search/' + encodeURIComponent(term(mu));
+      await sleep(4000);
+      let last = '';
+      for (let i = 0; i < 20; i++) {
+        const v = verdict();
+        if (v && v === last) return v;
+        last = v;
+        await sleep(1500);
+      }
+      return 'unknown';   // never report "no mail" unless Gmail itself says so
+    };
+    let busy = false;
+    setInterval(async () => {
+      const job = GM_getValue('job', null);
+      if (busy || !job || !document.querySelector('[role=main]')) return;
+      const res = GM_getValue('res', {});
+      const mu = job.list.find(m => !res[job.id + m]);
+      if (!mu) return;
+      busy = true;
+      const v = await check(mu);
+      const all = GM_getValue('res', {}); all[job.id + mu] = v; GM_setValue('res', all);
+      busy = false;
+    }, 1500);
+    return;
+  }
+
+  // the tool page
+  const cells = () => [...document.querySelectorAll('td')].filter(td => (td.dataset.mu || td.textContent.trim()).startsWith('mu_'));
+  const LABEL = { yes: ['✔ فيه ميل', '#15803d'], no: ['✖ مفيش ميل', '#b91c1c'], unknown: ['؟ ماتفحصش', '#b45309'], wait: ['… بيفحص', '#64748b'] };
+  (() => {
+    const btn = document.getElementById('vdoMail');
+    if (!btn) return;                       // only the tool page has this button
+    document.documentElement.dataset.vdoMail = '1';
+    btn.onclick = () => {
+      const list = [...new Set(cells().map(td => td.dataset.mu || td.textContent.trim()))];
+      if (!list.length) { alert('مفيش MU في الجدول'); return; }
+      GM_setValue('res', {});
+      GM_setValue('job', { id: Date.now() + '|', list });
+      window.open('https://mail.google.com/mail/u/0/?vdo=1#inbox', 'vdoMail');
+    };
+    setInterval(() => {
+      const job = GM_getValue('job', null), res = GM_getValue('res', {});
+      if (!job) return;
+      cells().forEach(td => {
+        const mu = td.dataset.mu || td.textContent.trim();
+        if (!job.list.includes(mu)) return;
+        td.dataset.mu = mu;
+        let tag = td.querySelector('a[data-mail]');
+        if (!tag) {
+          tag = document.createElement('a'); tag.dataset.mail = '1'; tag.target = '_blank';
+          tag.style.cssText = 'display:block;font-weight:700;font-size:12px';
+          tag.href = 'https://mail.google.com/mail/u/0/#search/' + encodeURIComponent(term(mu));
+          td.append(tag);
+        }
+        const [text, color] = LABEL[res[job.id + mu] || 'wait'];
+        if (tag.textContent !== text) { tag.textContent = text; tag.style.color = color; }
+      });
+    }, 1000);
+  })();
 })();
 </script>
 <script>
@@ -4301,22 +4230,14 @@
     }
     el("vdoCopy").textContent = ok ? "Copied ✓" : "Copy failed";
   };
-  const removed = new Set();
-  window.vdoStations = () => VDO_BACKEND_DATA[sel.value].filter((x) => !removed.has(x));
   const draw = () => {
-    el("vdoBody").closest(".mini-table-shell").style.maxWidth = "640px";
-    el("vdoBody").replaceChildren(...window.vdoStations().map((station, i) => {
+    el("vdoBody").replaceChildren(...VDO_BACKEND_DATA[sel.value].map((station, i) => {
       const tr = document.createElement("tr");
       [i + 1, sel.value, station].forEach((v) => { tr.insertCell().textContent = v; });
-      const x = document.createElement("button");
-      x.type = "button"; x.textContent = "✕"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + station);
-      x.style.cssText = "border:0;background:none;color:#c0182b;cursor:pointer;font-weight:700";
-      x.onclick = () => { removed.add(station); draw(); };
-      tr.insertCell().append(x);
       return tr;
     }));
   };
-  sel.addEventListener("change", () => { removed.clear(); draw(); });
+  sel.addEventListener("change", draw);
   draw();
   window.postMessage({ type: "mu-bridge-ping" }, "*");
   if (matchMedia("(max-width: 760px)").matches) document.querySelector(".vpu-group").open = false;
@@ -4326,146 +4247,27 @@
 (() => {
   const PROV = {"EG-VDO-Own-NOZHA-Station": "(EG) Jumia Services", "EG-VDO-Own-MOHANDISSEN-Station": "(EG) Jumia Services", "EG-VDO-Own-Shubra-Station": "(EG) Jumia Services", "EG-VDO-Own-Faisal-Station": "(EG) Jumia Services", "EG-Flex-Own-DEFACTO-STATION": "DEFACTO", "EG-Flex-Own-2B BULKY-STATION": "(EG) 2B For Information Technology Systems", "EG-Flex-Own-TALAAT BULKY-STATION": "(EG) Radio Talaat", "EG-Flex-Own-ANDORA-STATION": "(EG) 3PC-Andora VDO", "EG-VDO-Own-6TH OCTOBER-Station": "(EG) Jumia Services", "EG-Flex-Own-Dr.Mobile-STATION": "Dr.Mobile", "EG-Flex-Own-2B-STATION": "(EG) 2B For Information Technology Systems", "EG-VDO-Own-NasrCity-Station": "(EG) Jumia Services", "EG-VDO-Own-MAADI-Station": "(EG) Jumia Services", "EG-Flex-Own-TALAAT-STATION": "(EG) Radio Talaat", "EG-Flex-Own-Testa Toro-STATION": "(EG) Jumia Services", "EG-VDO-Own-Downtown-Station": "(EG) Jumia Services", "EG-VDO-Own-Abdelaziz-Station": "(EG) Jumia Services", "EG-Own-Gesr Al Suez-Station": "(EG) Jumia Services", "EG-Own-Mohandesein-Station": "(EG) Jumia Services", "EG-Own - Shoubra -Station": "(EG) Jumia Services", "EG-VDO-Own-TANTA-Station": "(EG) Jumia Services", "EG-Own-Tanta-Station": "(EG) Jumia Services", "EG-Flex-Own-EL MESERY-STATION": "EL MESERY", "EG-Own-6th October-Station": "(EG) Jumia Services", "EG-Own-Downtown-Station": "(EG) Jumia Services", "EG-Own-Faisal-Station": "(EG) Jumia Services", "EG-VDO-Own-ALEX-Station": "(EG) Jumia Services", "EG-Flex-Own-Caesar-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-El Nasser Wear-STATION": "(EG) JUMIA Flex", "EG-Flex-Own-LC Waikiki Marketplace-STATION": "(EG) JUMIA Flex"}, HMT = "https://hmt-services.jumia.com", KEY = "vdoMuResults";
   const el = (id) => document.getElementById(id), sel = el("vdoHub");
-  let win = null, timer = null, results = [], wanted = null, runId = null;
+  let win = null, timer = null, results = [], wanted = null;
   try { results = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
   const status = (t) => { el("vdoStatus").textContent = "HMT: " + t; };
   const draw = () => {
     el("vdoMuBody").replaceChildren(...results.flatMap((r) => (r.mus.length ? r.mus : [""]).map((mu) => {
       const tr = document.createElement("tr");
       [r.station, mu || "—", r.error ? "Error: " + r.error : mu ? "Done" : "Done · no MU"].forEach((v) => { tr.insertCell().textContent = v; });
-      const cell = tr.insertCell();
-      if (mu) {
-        const a = document.createElement("a");
-        const who = localStorage.getItem("vdoGmailUser");
-        a.href = "https://mail.google.com/mail/" + (who ? "?authuser=" + encodeURIComponent(who) : "u/0/") + "#search/" + encodeURIComponent(mailQuery(mu));
-        a.target = "vdoGmail";
-        a.onclick = (ev) => {
-          ev.preventDefault();
-          const n = Date.now(), hash = "#search/" + encodeURIComponent(mailQuery(mu));
-          let answered = false;
-          const hear = (m) => { if (m.data && m.data.type === "gmail-ack" && m.data.n === n) answered = true; };
-          window.addEventListener("message", hear);
-          window.postMessage({ type: "mu-bridge-gmail", hash, n }, "*");
-          setTimeout(() => {
-            window.removeEventListener("message", hear);
-            if (!answered) window.open("https://mail.google.com/mail/" + (who ? "?authuser=" + encodeURIComponent(who) : "u/0/") + hash, "vdoGmail");
-          }, 1200);
-        };
-        a.textContent = (mail[mu] || "Open search") + (steps[mu] ? " · " + steps[mu] : "");
-        if (/🚩/.test(steps[mu] || "")) tr.style.color = "#c0182b";
-        cell.append(a);
-      } else cell.textContent = "—";
       return tr;
     })));
   };
-  const mailQuery = (mu) => mu.split("_").pop();
-  const steps = {}, mail = {}, idBox = el("vdoGmailId"), say = (t) => { const box = el("vdoMailStatus"); box.textContent = t; box.hidden = !/error|ended|failed|blocked|first|closed|not loaded|no mus/i.test(t); el("gmailPinStatus").textContent = t; };
-  idBox.value = localStorage.getItem("vdoGmailClientId") || "";
-  // a pasted ID often carries a trailing "/" or spaces, which Google rejects
-  const cleanId = (v) => v.replace(/\s+/g, "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-  const pinState = () => { el("gmailPinStatus").textContent = localStorage.getItem("vdoGmailClientId") ? "Pinned \u2713" : "Not pinned"; };
-  const pinId = () => {
-    idBox.value = cleanId(idBox.value);
-    if (idBox.value) localStorage.setItem("vdoGmailClientId", idBox.value); else localStorage.removeItem("vdoGmailClientId");
-    pinState();
-  };
-  idBox.value = cleanId(idBox.value); idBox.onchange = pinId; el("gmailPinBtn").onclick = pinId; pinState();
-  el("gmailClearBtn").onclick = () => { idBox.value = ""; pinId(); };
-  el("gmailConnectBtn").onclick = () => {
-    pinId();
-    if (!/\.apps\.googleusercontent\.com$/.test(idBox.value)) return void (el("gmailPinStatus").textContent = "Paste the Client ID first");
-    signIn(() => { checkMail(); });
-  };
-  const gis = document.createElement("script");
-  gis.src = "https://accounts.google.com/gsi/client"; gis.async = true; document.head.append(gis);
-  let token = sessionStorage.getItem("vdoTok") || "", tokenEnd = Number(sessionStorage.getItem("vdoTokEnd")) || 0, busy = false;
-  const signedIn = () => token && Date.now() < tokenEnd;
-  const signIn = (then) => {
-    if (!(window.google && google.accounts)) return say("Google sign-in not loaded, try again");
-    google.accounts.oauth2.initTokenClient({
-      client_id: idBox.value.trim(), scope: "https://www.googleapis.com/auth/gmail.readonly",
-      callback: (r) => {
-        if (!r.access_token) return say(r.error || "Sign-in failed");
-        token = r.access_token; tokenEnd = Date.now() + ((r.expires_in || 3600) - 60) * 1000; sessionStorage.setItem("vdoTok", token); sessionStorage.setItem("vdoTokEnd", tokenEnd);
-        fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: "Bearer " + token } })
-          .then((x) => x.json()).then((u) => { if (u.emailAddress) localStorage.setItem("vdoGmailUser", u.emailAddress); say("Connected: " + (u.emailAddress || "Gmail")); draw(); then(); })
-          .catch(() => { say("Gmail connected"); then(); });
-      },
-      error_callback: () => say("Sign-in blocked or closed"),
-    }).requestAccessToken({ prompt: "" });
-  };
-  let resume = 0;
-  const reply = () => {
-    const msg = { id: runId, answers: { ...mail }, resume };
-    window.postMessage({ type: "mu-bridge-mail", ...msg }, "*");
-    if (win && !win.closed) win.postMessage({ type: "hmt-mail", ...msg }, HMT);
-  };
-  // only mails whose subject is "FM Daily Handover ..." (replies and forwards too) count
-  const gmail = async (path) => {
-    const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages" + path, { headers: { Authorization: "Bearer " + token } });
-    if (res.status === 401) token = "";
-    if (!res.ok) throw new Error("Gmail error " + res.status);
-    return res.json();
-  };
-  // route name compared without vowels or doubled letters: Mohandissen = Mohandesein, Shubra = Shoubra
-  const skel = (w) => w.toLowerCase().replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
-  const routeOf = (station) => station.replace(/\b(EG|VDO|Flex|Own|Station|6TH)\b/gi, " ").replace(/[^a-z0-9]/gi, "");
-  const sameRoute = (subject, station) => {
-    const key = skel(routeOf(station));
-    const words = subject.replace(/^.*?daily\s+handover/i, "").split(/[^a-z0-9]+/i).filter(Boolean);
-    return !!key && words.some((w, k) => [w, w + (words[k + 1] || "")].some((x) => skel(x) === key || (/^alex/i.test(x) && /^alex/i.test(routeOf(station)))));
-  };
-  const handoverMail = async (mu) => {
-    const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
-    const found = (await gmail("?maxResults=50&q=" + encodeURIComponent(mailQuery(mu)))).messages || [];
-    let other = false;
-    for (const m of found) {
-      const full = await gmail("/" + m.id + "?format=metadata&metadataHeaders=Subject");
-      const head = (full.payload.headers || []).find((h) => h.name.toLowerCase() === "subject");
-      if (!head || !/^\s*((re|fwd?)\s*:\s*)*fm\s+daily\s+handover/i.test(head.value)) continue;
-      if (sameRoute(head.value, station)) return "Has mail";
-      other = true;
-    }
-    return other ? "Other route mail" : "No mail";
-  };
-  // search every MU that has no answer yet, then answer the HMT bot
-  const checkMail = async () => {
-    if (busy || !idBox.value.trim()) return;
-    if (!signedIn()) return say("Gmail sign-in ended: press Check Gmail");
-    busy = true;
-    try {
-      let mu;
-      while ((mu = results.flatMap((r) => r.mus).find((m) => !mail[m]))) {
-        say("Searching " + mu);
-        mail[mu] = await handoverMail(mu);
-        draw(); reply();
-      }
-      reply();
-      say("Gmail checked");
-    } catch (e) { say(e.message); }
-    busy = false;
-  };
-  el("vdoResume").onclick = () => { resume = Date.now(); el("vdoFlag").style.display = "none"; reply(); };
-  el("vdoMail").onclick = () => {
-    if (!idBox.value.trim()) return say("Paste the Client ID first, or use Open search in each row");
-    Object.keys(mail).forEach((k) => delete mail[k]);
-    if (signedIn()) checkMail(); else signIn(checkMail);
-  };
-  el("vdoOpen").onclick = () => { win = window.open(HMT, "hmtVdo"); };
-  el("vdoStart").onclick = function start() {
-    if (idBox.value.trim() && !signedIn()) return signIn(start);
-    const list = window.vdoStations().map((s) => s + "|" + PROV[s]);
-    if (!list.length) return status("No stations left");
-    results = []; wanted = window.vdoStations(); Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
-    runId = "vdo-" + Date.now();
-    const msg = { id: runId, list, mode: "vdo", mail: !!idBox.value.trim(), live: el("vdoLive").checked };
+  el("vdoStart").onclick = () => {
+    const list = VDO_BACKEND_DATA[sel.value].map((s) => s + "|" + PROV[s]);
+    results = []; wanted = VDO_BACKEND_DATA[sel.value]; draw(); status("Waiting");
+    const msg = { id: "vdo-" + Date.now(), list, mode: "vdo" };
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.7 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
-      if (tries === 8 && (!win || win.closed)) {
+      if (tries === 3 && (!win || win.closed)) {
         win = window.open(HMT + "/#/tasksManager", "hmtVdo");
         if (!win) { clearInterval(timer); status("Error (allow pop-ups)"); }
       }
@@ -4478,20 +4280,19 @@
     const d = e.data || {};
     if (e.origin !== HMT && e.source !== window) return;
     if (d.type === "hmt-ack") { clearInterval(timer); status("Running"); }
-    if (d.id && /^vdo-/.test(d.id) && d.type !== "hmt-ack" && d.id !== runId) return;
-    if (d.type === "vdo-step") { steps[d.mu] = d.state; el("vdoFlag").style.display = "none"; draw(); }
-    if (d.type === "vdo-flag") { steps[d.mu] = "🚩"; el("vdoFlagText").textContent = d.mu + " - " + d.text; el("vdoFlag").style.display = "block"; draw(); }
-    if (d.type === "vdo-progress") status(d.text);
     if (d.type === "vdo-result" || d.type === "vdo-done") {
       results = d.results.filter((r) => !wanted || wanted.includes(r.station)); if (d.results.length && !results.length) return; draw();
-      checkMail();
       try { localStorage.setItem(KEY, JSON.stringify(results)); } catch (err) {}
-      const bad = results.filter((r) => r.error);
-      status((d.type === "vdo-done" ? "Done " : "Running ") + results.length + "/" + (wanted || results).length + (bad.length ? " - failed: " + bad.map((r) => r.station + " (" + r.error + ")").join(", ") : ""));
+      status(d.type === "vdo-done" ? "Done" : "Running " + results.length);
     }
   });
   draw();
 })();
+</script>
+<script>
+document.getElementById("vdoMail").addEventListener("click", () => {
+  if (!document.documentElement.dataset.vdoMail) alert("الفحص محتاج سكريبت 4.7: دوس Copy helper code، والصقه في Tampermonkey، واعمل Refresh.");
+});
 </script>
 </body>
 </html>
