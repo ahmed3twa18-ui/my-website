@@ -916,7 +916,7 @@
           localStorage.removeItem(REASON_OVR_KEY);
           rowRouteOverrides = {};
           reasonOverrides = {};
-          localStorage.removeItem("shipment_extractor_ai_aliases_v1");
+          localStorage.removeItem("shipment_extractor_ai_aliases_v2");
           aiAliases = {};
           localStorage.removeItem("shipment_extractor_route_overrides_v1");
           routeOverrides = {};
@@ -1513,7 +1513,7 @@
       };
 
       // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
-      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v1";
+      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v2";
       let aiAliases = {};
       try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
 
@@ -2354,7 +2354,7 @@
              .replace(/x/g, "ks").replace(/[aeiouyw\s]/g, "").replace(/(.)\1+/g, "$1");
         return t;
       }
-      const wordSks = (name) => String(name ?? "").split(/\s+/).map((w) => skeleton(w)).filter((w) => w.length >= 1);
+      const wordSks = (name) => coreTokens(name).map((w) => skeleton(w)).filter((w) => w.length >= 1);
       function lev(a, b) {
         const m = a.length, n = b.length;
         if (!m) return n;
@@ -3096,7 +3096,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.7
+// @version      5.3
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3113,7 +3113,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.7';
+  const VER = '5.3';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4042,10 +4042,10 @@
   async function vRead(station) {
     vSay('   6) read Movable Units'); location.hash = '#/dispatch/handovers';
     // the page header must name this station, so units are never put under the wrong one
-    await vNeed(() => /movable unit management/i.test(document.body.innerText) && vPage().includes('Hub ' + station), 'Movable Units page of ' + station);
+    await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
     const esc = station.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return [...new Set(vPage().match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
+    return [...new Set(document.body.innerText.match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
   }
   const vSave = j => localStorage.setItem(VJ, JSON.stringify(j));
   async function vRun(job) {
@@ -4062,9 +4062,7 @@
       if (stop) break;
       job.i++; job.results.push(res); vSave(job);
       sendTool({ type: 'vdo-result', id: job.id, results: job.results });
-      if (!res.mus.length) vSay('   SKIPPED ' + station + ' because: no MU was read on its page');
-      if (!job.mail && res.mus.length) { vSay('   SKIPPED because: no Gmail Client ID in the tool'); res.mus.forEach(mu => sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped: no Gmail Client ID' })); }
-      if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { stop = true; say('RED FLAG, stopped on ' + station + ': ' + e.message); sendTool({ type: 'vdo-flag', id: job.id, mu: station, text: 'stopped: ' + e.message }); } }
+      if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { say('Stopped: ' + e.message); } }
     }
     if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
     localStorage.removeItem(VJ); running = false; say('VDO finished.');
@@ -4112,14 +4110,14 @@
   const vIdle = async () => { await sleep(700); if (!(await waitFor(() => !vBusy(), 90000))) throw new Error('page is still loading'); };
   const vBtn = re => vAll('button,[role=button],[role=tab],a').find(e => re.test(vTxt(e).trim()));
   const vNeedIt = async (fn, what) => { const x = await waitFor(fn, 30000); if (!x) throw new Error(what + ' not found'); return x; };
-  const vPage = () => { const d = panel.style.display; panel.style.display = 'none'; const t = document.body.innerText; panel.style.display = d; return t; };
+  const vPage = () => document.body.innerText;
   function vMuRow(mu) {
     const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
     let box = leaf;
     for (let i = 0; box && i < 6; i++, box = box.parentElement) {
       const state = (box.innerText.match(/\b(Draft|Ready)\s*-/) || [])[1];
       const check = box.querySelector('input[type=checkbox],mat-checkbox,[role=checkbox]');
-      if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check, box, hub: /EG-Network Hub\s*$/m.test(box.innerText), empty: /\(0 packages?\)/i.test(box.innerText) };
+      if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check };
     }
     return null;
   }
@@ -4138,58 +4136,28 @@
     }
     return false;
   }
-  // the pencil of this MU's own row (never a neighbour's)
-  function vPencil(box) {
-    for (let i = 0; box && i < 4; i++, box = box.parentElement) {
-      if ((box.innerText.match(/mu_/g) || []).length > 1) return null;
-      const icon = [...box.querySelectorAll('button,a,i,md-icon,mat-icon,svg,[ng-click]')].filter(vis).find(e => /pencil|edit/i.test(e.outerHTML.slice(0, 300)));
-      if (icon) return icon.closest('button,a,[ng-click]') || icon;
-    }
-    return null;
-  }
-  // edit page > Delivery Info > destination = EG-Network Hub > Ready
-  async function vEditReady(mu, row) {
-    vSay('   open the pencil of ' + mu);
-    vPress(await vNeedIt(() => vPencil(row.box), 'pencil'));
-    await vIdle();
-    if (!/\/edit/.test(location.hash) || !vPage().includes(mu)) throw new Error('the edit page of this MU did not open');
-    vPress(await vNeedIt(() => vFind(/^delivery info$/i, 'a,button,span,div,li,md-tab-item'), 'Delivery Info'));
-    await vIdle();
-    const fields = () => vAll('input:not([type=checkbox]):not([type=radio])');
-    const label = e => [e.placeholder, e.getAttribute('aria-label'), e.value, e.parentElement && e.parentElement.innerText].join(' ');
-    const dest = await vNeedIt(() => { const f = fields(), k = f.findIndex(e => /transport company/i.test(label(e))); return k >= 0 && f[k + 1]; }, 'destination box (under Transport company)');
-    if (/final destination|driver/i.test(dest.placeholder + ' ' + dest.getAttribute('aria-label'))) throw new Error('could not tell which box is the destination');
-    vSay('   choose EG-Network Hub');
-    dest.click(); dest.focus(); setNative(dest, 'EG-Network Hub');
-    dest.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-    vPress(await vNeedIt(() => vAll('li,div,span,md-option,mat-option,[role=option]').find(e => !e.children.length && vTxt(e).trim() === 'EG-Network Hub' && e.getBoundingClientRect().top > dest.getBoundingClientRect().top), 'EG-Network Hub in the list'));
-    await vIdle();
-    const btn = await vNeedIt(() => { const b = vBtn(/^(check|done)?\s*ready$/i); return b && !b.disabled && b; }, 'enabled Ready button');
-    vSay('   press Ready'); vPress(btn);
-    await vIdle();
-  }
-  const vReady = (job, mu, empty) => vStep(job, mu, 'Ready', async () => {
-    if (!location.hash.startsWith('#/dispatch/handovers')) location.hash = '#/dispatch/handovers';
+  const vReady = (job, mu) => vStep(job, mu, 'Ready', async () => {
     await vIdle();
     const row = await vNeedIt(() => vMuRow(mu), 'MU row with a Draft/Ready mark');
-    if (row.empty) { empty.add(mu); return 'skipped: 0 packages'; }
-    if (row.state === 'Ready' && row.hub) return 'Ready';
-    if (!job.live) return 'TEST: would set EG-Network Hub and press Ready';
-    await vEditReady(mu, row);
-    location.hash = '#/dispatch/handovers';
+    if (row.state === 'Ready') return 'Ready';
+    if (!/\b0 selected\b/i.test(vPage())) throw new Error('something is already selected - clear the selection');
+    if (!job.live) return 'TEST: would press Ready';
+    vPress(row.check.querySelector('input') || row.check);
+    if (!(await waitFor(() => /\b1 selected\b/i.test(vPage()), 10000))) throw new Error('the box was not ticked');
+    const btn = await vNeedIt(() => vBtn(/^(check|done)?\s*ready$/i), 'Ready button');
+    if (!/\b1 selected\b/i.test(vPage())) throw new Error('more than one MU is selected');
+    vPress(btn);
     await vIdle();
-    if (!(await waitFor(() => { const r = vMuRow(mu); return r && r.state === 'Ready' && r.hub; }, 60000))) throw new Error('the list does not show Ready to EG-Network Hub');
+    if (!(await waitFor(() => (vMuRow(mu) || {}).state === 'Ready', 60000))) throw new Error('pressed Ready but the MU does not show Ready');
     return 'Ready';
   });
   async function vOpenReverse() {
-    vSay('   7) open Line haul movements'); location.hash = '#/receive/linehauls';
+    location.hash = '#/receive/linehauls';
     await vIdle();
     const radio = await vNeedIt(() => vAll('input[type=radio],mat-radio-button,[role=radio]')[0] || document.querySelector('input[type=radio]'), 'line haul');
-    vSay('   8) select the first line haul'); vPress(radio);
-    vSay('   9) press VIEW');
+    vPress(radio);
     vPress(await vNeedIt(() => vBtn(/^view$/i), 'VIEW button'));
     await vIdle();
-    vSay('   10) open REVERSE MOVABLE UNITS');
     vPress(await vNeedIt(() => vBtn(/^reverse movable units$/i), 'REVERSE MOVABLE UNITS tab'));
     await vIdle();
     const add = await vNeedIt(() => document.querySelector('mat-slide-toggle input,input[role=switch],[role=switch]'), 'ADD MODE switch');
@@ -4198,25 +4166,23 @@
   const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
     if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
-    const key = await vNeedIt(() => kbEl() || vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
+    const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
     if (!job.live) return 'TEST: would add to reverse';
-    vSay('   11) press the keyboard button'); vPress(key);
+    vPress(key);
     const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
-    vSay('   12) type ' + mu); box.focus(); setNative(box, mu);
+    box.focus(); setNative(box, mu);
     const submit = await vNeedIt(() => vAll('button').find(b => /^submit$/i.test(vTxt(b).trim()) && !b.disabled), 'SUBMIT button');
     if (box.value !== mu) throw new Error('barcode text is different');
-    vSay('   13) press SUBMIT'); vPress(submit);
+    vPress(submit);
     await vIdle();
     const close = vBtn(/^close$/i); if (close) vPress(close);
     if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vPage().includes(mu), 30000))) throw new Error('submitted but the MU is not in the list');
     return 'Done';
   });
   async function vAfterMail(job, res) {
-    const mine = res.mus.filter((mu, k) => /^(Has mail|No mail needed)$/.test(res.mail[k]));
-    res.mus.forEach((mu, k) => { if (mine.includes(mu)) return; vSay('   SKIPPED ' + mu + ' because: ' + res.mail[k]); sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped' }); });
-    const empty = new Set();
-    for (const mu of mine) if (!(await vReady(job, mu, empty))) return;
-    for (const mu of mine) if (!empty.has(mu) && !(await vReverse(job, mu))) return;
+    const mine = res.mus.filter((mu, k) => res.mail[k] === 'Has mail');
+    for (const mu of mine) if (!(await vReady(job, mu))) return;
+    for (const mu of mine) if (!(await vReverse(job, mu))) return;
   }
   function onQueue(d) {
     linked = true;
@@ -4404,7 +4370,6 @@
     if (idBox.value) localStorage.setItem("vdoGmailClientId", idBox.value); else localStorage.removeItem("vdoGmailClientId");
     pinState();
   };
-  el("vdoLive").checked = localStorage.getItem("vdoLive") === "1"; el("vdoLive").onchange = () => localStorage.setItem("vdoLive", el("vdoLive").checked ? "1" : "");
   idBox.value = cleanId(idBox.value); idBox.onchange = pinId; el("gmailPinBtn").onclick = pinId; pinState();
   el("gmailClearBtn").onclick = () => { idBox.value = ""; pinId(); };
   el("gmailConnectBtn").onclick = () => {
@@ -4453,8 +4418,6 @@
   };
   const handoverMail = async (mu) => {
     const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
-    const noMail = ["6thoctober", "downtown", "tanta", "faisal", "shoubra", "mohandesein", "gesralsuez"].map((n) => "eg-own-" + n + "-station");
-    if (noMail.includes(station.replace(/\s+/g, "").toLowerCase())) return "No mail needed";
     let found = [];
     // try the searchable forms before saying there is no mail
     for (const q of [mailQuery(mu), mu, mu.split("_").pop()]) {
@@ -4502,11 +4465,10 @@
     results = []; wanted = window.vdoStations(); Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
     runId = "vdo-" + Date.now();
     const msg = { id: runId, list, mode: "vdo", mail: !!idBox.value.trim(), live: el("vdoLive").checked };
-    if (!msg.live) msg.live = confirm("Press for real?\n\nOK = the bot presses Ready and SUBMIT.\nCancel = test only, nothing is pressed.");
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.7 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
