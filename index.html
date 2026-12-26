@@ -4314,7 +4314,8 @@
       const cell = tr.insertCell();
       if (mu) {
         const a = document.createElement("a");
-        a.href = "https://mail.google.com/mail/u/0/#search/" + encodeURIComponent(mailQuery(mu));
+        const who = localStorage.getItem("vdoGmailUser");
+        a.href = "https://mail.google.com/mail/" + (who ? "?authuser=" + encodeURIComponent(who) : "u/0/") + "#search/" + encodeURIComponent(mailQuery(mu));
         a.target = "_blank"; a.rel = "noopener";
         a.textContent = (mail[mu] || "Open search") + (steps[mu] ? " · " + steps[mu] : "");
         if (/🚩/.test(steps[mu] || "")) tr.style.color = "#c0182b";
@@ -4339,7 +4340,7 @@
   el("gmailConnectBtn").onclick = () => {
     pinId();
     if (!/\.apps\.googleusercontent\.com$/.test(idBox.value)) return void (el("gmailPinStatus").textContent = "Paste the Client ID first");
-    signIn(() => { el("gmailPinStatus").textContent = "Gmail connected \u2713"; checkMail(); });
+    signIn(() => { checkMail(); });
   };
   const gis = document.createElement("script");
   gis.src = "https://accounts.google.com/gsi/client"; gis.async = true; document.head.append(gis);
@@ -4352,7 +4353,9 @@
       callback: (r) => {
         if (!r.access_token) return say(r.error || "Sign-in failed");
         token = r.access_token; tokenEnd = Date.now() + ((r.expires_in || 3600) - 60) * 1000;
-        say("Gmail connected"); then();
+        fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: "Bearer " + token } })
+          .then((x) => x.json()).then((u) => { if (u.emailAddress) localStorage.setItem("vdoGmailUser", u.emailAddress); say("Connected: " + (u.emailAddress || "Gmail")); draw(); then(); })
+          .catch(() => { say("Gmail connected"); then(); });
       },
       error_callback: () => say("Sign-in blocked or closed"),
     }).requestAccessToken({ prompt: "" });
