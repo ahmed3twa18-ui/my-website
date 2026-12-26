@@ -504,9 +504,9 @@
           <button type="button" class="btn btn-primary" id="vdoOpen">Open HMT</button>
           <button type="button" class="btn btn-primary" id="vdoStart">Start MU check</button>
           <button type="button" class="btn btn-secondary" id="vdoStop">Stop</button></div>
-        <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th></tr></thead><tbody id="vdoBody"></tbody></table></div>
+        <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th><th></th></tr></thead><tbody id="vdoBody"></tbody></table></div>
         <div class="card-head" style="margin-top:18px;"><h2>Movable Units</h2><button type="button" class="btn btn-secondary" id="vdoCopyMu">Copy all MUs</button><button type="button" class="btn btn-secondary" id="vdoMail">Check Gmail</button></div>
-        <label style="display:block;margin:6px 0"><input type="checkbox" id="vdoLive"> Press for real (off = test only, presses nothing)</label>
+        
         <div id="vdoFlag" style="display:none;color:#c0182b;font-weight:600;margin:6px 0">🚩 <span id="vdoFlagText"></span> <button type="button" class="btn btn-danger" id="vdoResume">Solved - continue</button></div>
         <div style="margin:6px 0"> <span id="vdoMailStatus"></span></div>
         <div class="mini-table-shell"><table><thead><tr><th>Station</th><th>Movable Unit</th><th>Status</th><th>Mail</th></tr></thead><tbody id="vdoMuBody"></tbody></table></div>
@@ -685,6 +685,7 @@
           <div class="key-controls" style="grid-template-columns:1fr;">
             <button type="button" class="btn btn-secondary" id="gmailConnectBtn">Connect Gmail</button>
           </div>
+          <label style="display:block;margin:6px 0"><input type="checkbox" id="vdoLive"> Press for real (off = test only, presses nothing)</label>
         </div>
         <div class="card">
           <div class="card-head"><h2>Saved Data</h2></div>
@@ -3095,9 +3096,10 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.1
+// @version      5.3
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
+// @match        https://mail.google.com/*
 // @match        https://ahmed3twa18-ui.github.io/*
 // @match        https://ahmedaymanahmedext-source.github.io/*
 // @match        file:///*
@@ -3105,14 +3107,24 @@
 // @match        file:///C:/Users/User/Desktop/Transportation_Tool%20(26).html
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        window.focus
 // @grant        GM_addValueChangeListener
 // @run-at       document-idle
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.1';
+  const VER = '5.3';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
+  if (location.hostname === 'mail.google.com') {
+    if (window.top !== window || !HAS_GM) return;
+    if (Date.now() - GM_getValue('gmail_claim', 0) < 60000) { sessionStorage.setItem('vdoTab', '1'); GM_setValue('gmail_claim', 0); }
+    if (sessionStorage.getItem('vdoTab')) GM_addValueChangeListener('gmail_go', (n, o, v, remote) => {
+      if (!remote || !v) return;
+      location.hash = v.hash; GM_setValue('gmail_claim', 0); GM_setValue('gmail_ack', { n: v.n }); window.focus();
+    });
+    return;
+  }
   if (!ON_HMT) { bridge(); return; }
   if (window.__hmtExc) return;
   window.__hmtExc = true;
@@ -3128,8 +3140,10 @@
       if (d.type === 'mu-bridge-queue' && Array.isArray(d.list)) GM_setValue('hmt_queue', { list: d.list, id: d.id, auto: d.auto, mode: d.mode, mail: d.mail, live: d.live, t: Date.now() });
       else if (d.type === 'mu-bridge-mail') GM_setValue('hmt_mail', { id: d.id, answers: d.answers, resume: d.resume, t: Date.now() });
       else if (d.type === 'mu-bridge-stop') GM_setValue('hmt_stop', { t: Date.now() });
+      else if (d.type === 'mu-bridge-gmail') { GM_setValue('gmail_claim', Date.now()); GM_setValue('gmail_go', { hash: d.hash, n: d.n }); }
       else if (d.type === 'mu-bridge-ping') toPage({ type: 'hmt-bridge' });
     });
+    GM_addValueChangeListener('gmail_ack', (n, o, v, remote) => { if (remote && v) toPage({ type: 'gmail-ack', n: v.n }); });
     GM_addValueChangeListener('hmt_out', (n, o, v, remote) => { if (remote && v && v.msg) toPage(v.msg); });
     toPage({ type: 'hmt-bridge' });
   }
@@ -4287,14 +4301,22 @@
     }
     el("vdoCopy").textContent = ok ? "Copied ✓" : "Copy failed";
   };
+  const removed = new Set();
+  window.vdoStations = () => VDO_BACKEND_DATA[sel.value].filter((x) => !removed.has(x));
   const draw = () => {
-    el("vdoBody").replaceChildren(...VDO_BACKEND_DATA[sel.value].map((station, i) => {
+    el("vdoBody").closest(".mini-table-shell").style.maxWidth = "640px";
+    el("vdoBody").replaceChildren(...window.vdoStations().map((station, i) => {
       const tr = document.createElement("tr");
       [i + 1, sel.value, station].forEach((v) => { tr.insertCell().textContent = v; });
+      const x = document.createElement("button");
+      x.type = "button"; x.textContent = "✕"; x.title = "Remove"; x.setAttribute("aria-label", "Remove " + station);
+      x.style.cssText = "border:0;background:none;color:#c0182b;cursor:pointer;font-weight:700";
+      x.onclick = () => { removed.add(station); draw(); };
+      tr.insertCell().append(x);
       return tr;
     }));
   };
-  sel.addEventListener("change", draw);
+  sel.addEventListener("change", () => { removed.clear(); draw(); });
   draw();
   window.postMessage({ type: "mu-bridge-ping" }, "*");
   if (matchMedia("(max-width: 760px)").matches) document.querySelector(".vpu-group").open = false;
@@ -4316,7 +4338,19 @@
         const a = document.createElement("a");
         const who = localStorage.getItem("vdoGmailUser");
         a.href = "https://mail.google.com/mail/" + (who ? "?authuser=" + encodeURIComponent(who) : "u/0/") + "#search/" + encodeURIComponent(mailQuery(mu));
-        a.target = "_blank"; a.rel = "noopener";
+        a.target = "vdoGmail";
+        a.onclick = (ev) => {
+          ev.preventDefault();
+          const n = Date.now(), hash = "#search/" + encodeURIComponent(mailQuery(mu));
+          let answered = false;
+          const hear = (m) => { if (m.data && m.data.type === "gmail-ack" && m.data.n === n) answered = true; };
+          window.addEventListener("message", hear);
+          window.postMessage({ type: "mu-bridge-gmail", hash, n }, "*");
+          setTimeout(() => {
+            window.removeEventListener("message", hear);
+            if (!answered) window.open("https://mail.google.com/mail/" + (who ? "?authuser=" + encodeURIComponent(who) : "u/0/") + hash, "vdoGmail");
+          }, 1200);
+        };
         a.textContent = (mail[mu] || "Open search") + (steps[mu] ? " · " + steps[mu] : "");
         if (/🚩/.test(steps[mu] || "")) tr.style.color = "#c0182b";
         cell.append(a);
@@ -4325,7 +4359,7 @@
     })));
   };
   const mailQuery = (mu) => mu.split("_").pop();
-  const steps = {}, mail = {}, idBox = el("vdoGmailId"), say = (t) => { el("vdoMailStatus").textContent = t; el("gmailPinStatus").textContent = t; };
+  const steps = {}, mail = {}, idBox = el("vdoGmailId"), say = (t) => { const box = el("vdoMailStatus"); box.textContent = t; box.hidden = !/error|ended|failed|blocked|first|closed|not loaded|no mus/i.test(t); el("gmailPinStatus").textContent = t; };
   idBox.value = localStorage.getItem("vdoGmailClientId") || "";
   // a pasted ID often carries a trailing "/" or spaces, which Google rejects
   const cleanId = (v) => v.replace(/\s+/g, "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
@@ -4344,7 +4378,7 @@
   };
   const gis = document.createElement("script");
   gis.src = "https://accounts.google.com/gsi/client"; gis.async = true; document.head.append(gis);
-  let token = "", tokenEnd = 0, busy = false;
+  let token = sessionStorage.getItem("vdoTok") || "", tokenEnd = Number(sessionStorage.getItem("vdoTokEnd")) || 0, busy = false;
   const signedIn = () => token && Date.now() < tokenEnd;
   const signIn = (then) => {
     if (!(window.google && google.accounts)) return say("Google sign-in not loaded, try again");
@@ -4352,7 +4386,7 @@
       client_id: idBox.value.trim(), scope: "https://www.googleapis.com/auth/gmail.readonly",
       callback: (r) => {
         if (!r.access_token) return say(r.error || "Sign-in failed");
-        token = r.access_token; tokenEnd = Date.now() + ((r.expires_in || 3600) - 60) * 1000;
+        token = r.access_token; tokenEnd = Date.now() + ((r.expires_in || 3600) - 60) * 1000; sessionStorage.setItem("vdoTok", token); sessionStorage.setItem("vdoTokEnd", tokenEnd);
         fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { Authorization: "Bearer " + token } })
           .then((x) => x.json()).then((u) => { if (u.emailAddress) localStorage.setItem("vdoGmailUser", u.emailAddress); say("Connected: " + (u.emailAddress || "Gmail")); draw(); then(); })
           .catch(() => { say("Gmail connected"); then(); });
@@ -4415,21 +4449,23 @@
   el("vdoMail").onclick = () => {
     if (!idBox.value.trim()) return say("Paste the Client ID first, or use Open search in each row");
     Object.keys(mail).forEach((k) => delete mail[k]);
-    signIn(checkMail);
+    if (signedIn()) checkMail(); else signIn(checkMail);
   };
+  el("vdoOpen").onclick = () => { win = window.open(HMT, "hmtVdo"); };
   el("vdoStart").onclick = function start() {
     if (idBox.value.trim() && !signedIn()) return signIn(start);
-    const list = VDO_BACKEND_DATA[sel.value].map((s) => s + "|" + PROV[s]);
-    results = []; wanted = VDO_BACKEND_DATA[sel.value]; Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
+    const list = window.vdoStations().map((s) => s + "|" + PROV[s]);
+    if (!list.length) return status("No stations left");
+    results = []; wanted = window.vdoStations(); Object.keys(mail).forEach((k) => delete mail[k]); Object.keys(steps).forEach((k) => delete steps[k]); el("vdoFlag").style.display = "none"; draw(); status("Waiting");
     runId = "vdo-" + Date.now();
     const msg = { id: runId, list, mode: "vdo", mail: !!idBox.value.trim(), live: el("vdoLive").checked };
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.1 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
-      if (tries === 3 && (!win || win.closed)) {
+      if (tries === 8 && (!win || win.closed)) {
         win = window.open(HMT + "/#/tasksManager", "hmtVdo");
         if (!win) { clearInterval(timer); status("Error (allow pop-ups)"); }
       }
