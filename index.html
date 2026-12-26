@@ -505,7 +505,7 @@
           <button type="button" class="btn btn-primary" id="vdoStart">Start MU check</button>
           <button type="button" class="btn btn-secondary" id="vdoStop">Stop</button></div>
         <div class="mini-table-shell"><table><thead><tr><th>#</th><th>HUB</th><th>VDO Station</th></tr></thead><tbody id="vdoBody"></tbody></table></div>
-        <div class="card-head" style="margin-top:18px;"><h2>Movable Units</h2><button type="button" class="btn btn-secondary" id="vdoCopyMu">Copy all MUs</button><button type="button" class="btn btn-secondary" id="vdoMail">Check Gmail</button></div>
+        <div class="card-head" style="margin-top:18px;"><h2>Movable Units</h2><button type="button" class="btn btn-secondary" id="vdoCopyMu">Copy all MUs</button></div>
         <div class="mini-table-shell"><table><thead><tr><th>Station</th><th>Movable Unit</th><th>Status</th></tr></thead><tbody id="vdoMuBody"></tbody></table></div>
       </div>
     </div>
@@ -3076,10 +3076,9 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      4.7
+// @version      4.6
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
-// @match        https://mail.google.com/mail/*
 // @match        https://ahmed3twa18-ui.github.io/*
 // @match        https://ahmedaymanahmedext-source.github.io/*
 // @match        file:///*
@@ -3091,9 +3090,8 @@
 // @run-at       document-idle
 // ==/UserScript==
 (function () {
-  if (location.hostname === 'mail.google.com') return;
   'use strict';
-  const VER = '4.7';
+  const VER = '4.6';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (!ON_HMT) { bridge(); return; }
@@ -4112,86 +4110,6 @@
   // HMT may reload the page on a hub switch: carry on where the job stopped
   try { const j = JSON.parse(localStorage.getItem(VJ)); if (j && Date.now() - j.t < 600000) setTimeout(() => vRun(j), 2500); } catch (e) {}
 })();
-
-/* ---------- Gmail check for the VDO Movable Units (read only) ---------- */
-(() => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const shown = e => e && e.getClientRects().length > 0;
-  // the part Gmail can search, e.g. Station_1798275050371
-  const term = mu => (mu.match(/[^-_ ]+_\d+$/) || [mu])[0];
-
-  if (location.hostname === 'hmt-services.jumia.com') return;
-  if (location.hostname === 'mail.google.com') {
-    if (window.name === 'vdoMail' || /[?&]vdo=1/.test(location.href)) sessionStorage.setItem('vdoMail', '1');
-    if (!sessionStorage.getItem('vdoMail')) return;   // never touch your normal mail tabs
-    const verdict = () => {
-      const main = [...document.querySelectorAll('[role=main]')].find(shown);
-      if (!main) return '';
-      if ([...main.querySelectorAll('tr.zA')].some(shown)) return 'yes';
-      if (/No messages matched|لم تتطابق|لا توجد رسائل/i.test(main.innerText)) return 'no';
-      return '';
-    };
-    const check = async mu => {
-      location.hash = '#search/' + encodeURIComponent(term(mu));
-      await sleep(4000);
-      let last = '';
-      for (let i = 0; i < 20; i++) {
-        const v = verdict();
-        if (v && v === last) return v;
-        last = v;
-        await sleep(1500);
-      }
-      return 'unknown';   // never report "no mail" unless Gmail itself says so
-    };
-    let busy = false;
-    setInterval(async () => {
-      const job = GM_getValue('job', null);
-      if (busy || !job || !document.querySelector('[role=main]')) return;
-      const res = GM_getValue('res', {});
-      const mu = job.list.find(m => !res[job.id + m]);
-      if (!mu) return;
-      busy = true;
-      const v = await check(mu);
-      const all = GM_getValue('res', {}); all[job.id + mu] = v; GM_setValue('res', all);
-      busy = false;
-    }, 1500);
-    return;
-  }
-
-  // the tool page
-  const cells = () => [...document.querySelectorAll('td')].filter(td => (td.dataset.mu || td.textContent.trim()).startsWith('mu_'));
-  const LABEL = { yes: ['✔ فيه ميل', '#15803d'], no: ['✖ مفيش ميل', '#b91c1c'], unknown: ['؟ ماتفحصش', '#b45309'], wait: ['… بيفحص', '#64748b'] };
-  (() => {
-    const btn = document.getElementById('vdoMail');
-    if (!btn) return;                       // only the tool page has this button
-    document.documentElement.dataset.vdoMail = '1';
-    btn.onclick = () => {
-      const list = [...new Set(cells().map(td => td.dataset.mu || td.textContent.trim()))];
-      if (!list.length) { alert('مفيش MU في الجدول'); return; }
-      GM_setValue('res', {});
-      GM_setValue('job', { id: Date.now() + '|', list });
-      window.open('https://mail.google.com/mail/u/0/?vdo=1#inbox', 'vdoMail');
-    };
-    setInterval(() => {
-      const job = GM_getValue('job', null), res = GM_getValue('res', {});
-      if (!job) return;
-      cells().forEach(td => {
-        const mu = td.dataset.mu || td.textContent.trim();
-        if (!job.list.includes(mu)) return;
-        td.dataset.mu = mu;
-        let tag = td.querySelector('a[data-mail]');
-        if (!tag) {
-          tag = document.createElement('a'); tag.dataset.mail = '1'; tag.target = '_blank';
-          tag.style.cssText = 'display:block;font-weight:700;font-size:12px';
-          tag.href = 'https://mail.google.com/mail/u/0/#search/' + encodeURIComponent(term(mu));
-          td.append(tag);
-        }
-        const [text, color] = LABEL[res[job.id + mu] || 'wait'];
-        if (tag.textContent !== text) { tag.textContent = text; tag.style.color = color; }
-      });
-    }, 1000);
-  })();
-})();
 </script>
 <script>
 (() => {
@@ -4264,7 +4182,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.7 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 4.6 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 3 && (!win || win.closed)) {
@@ -4288,11 +4206,6 @@
   });
   draw();
 })();
-</script>
-<script>
-document.getElementById("vdoMail").addEventListener("click", () => {
-  if (!document.documentElement.dataset.vdoMail) alert("الفحص محتاج سكريبت 4.7: دوس Copy helper code، والصقه في Tampermonkey، واعمل Refresh.");
-});
 </script>
 </body>
 </html>
