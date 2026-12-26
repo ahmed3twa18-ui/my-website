@@ -3096,7 +3096,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.4
+// @version      5.5
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3113,7 +3113,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.4';
+  const VER = '5.5';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4062,6 +4062,8 @@
       if (stop) break;
       job.i++; job.results.push(res); vSave(job);
       sendTool({ type: 'vdo-result', id: job.id, results: job.results });
+      if (!res.mus.length) vSay('   SKIPPED ' + station + ' because: no MU was read on its page');
+      if (!job.mail && res.mus.length) { vSay('   SKIPPED because: no Gmail Client ID in the tool'); res.mus.forEach(mu => sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped: no Gmail Client ID' })); }
       if (job.mail && res.mus && res.mus.length) { try { await vWaitMail(job, res); } catch (e) { say('Stopped: ' + e.message); } }
     }
     if (job.home && !stop) { vNow = 'Back to ' + job.home[1]; try { await vSwitch(job.home[1], job.home[0]); } catch (e) { say('Could not switch back to ' + job.home[1]); } }
@@ -4181,6 +4183,7 @@
   });
   async function vAfterMail(job, res) {
     const mine = res.mus.filter((mu, k) => res.mail[k] === 'Has mail');
+    res.mus.forEach((mu, k) => { if (res.mail[k] === 'Has mail') return; vSay('   SKIPPED ' + mu + ' because: ' + res.mail[k]); sendTool({ type: 'vdo-step', id: job.id, mu, state: 'skipped' }); });
     for (const mu of mine) if (!(await vReady(job, mu))) return;
     for (const mu of mine) if (!(await vReverse(job, mu))) return;
   }
@@ -4468,7 +4471,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.4 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.5 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
