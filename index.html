@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.5
+// @version      5.6
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.5';
+  const VER = '5.6';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4052,7 +4052,7 @@
     await vNeed(() => /movable unit management/i.test(document.body.innerText) && document.body.innerText.includes('Hub ' + station), 'Movable Units page of ' + station);
     await vCalm(); await sleep(1500); await vCalm();
     const esc = station.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return [...new Set(document.body.innerText.match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
+    return [...new Set(vPage().match(new RegExp('mu_' + esc + '_\\d+', 'g')) || [])];
   }
   const vSave = j => localStorage.setItem(VJ, JSON.stringify(j));
   async function vRun(job) {
@@ -4117,7 +4117,8 @@
   const vIdle = async () => { await sleep(700); if (!(await waitFor(() => !vBusy(), 90000))) throw new Error('page is still loading'); };
   const vBtn = re => vAll('button,[role=button],[role=tab],a').find(e => re.test(vTxt(e).trim()));
   const vNeedIt = async (fn, what) => { const x = await waitFor(fn, 30000); if (!x) throw new Error(what + ' not found'); return x; };
-  const vPage = () => document.body.innerText;
+  // HMT's text only: the helper's own log also names the MU, which made it look "already there"
+  const vPage = () => { const d = panel.style.display; panel.style.display = 'none'; const t = document.body.innerText; panel.style.display = d; return t; };
   const vSel = () => { const m = vPage().match(/(\d+)\s*selected/i); return m ? +m[1] : null; };
   function vMuRow(mu) {
     const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
@@ -4484,7 +4485,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.5 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.6 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
