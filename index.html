@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.7
+// @version      5.9
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.7';
+  const VER = '5.9';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -3688,17 +3688,17 @@
       if (!isRecv && muVisibleOnPage(mu)) { out.user = 'Already in Linehaul'; return out; }
       let d = barcodeDlg();
       for (let a = 0; a < 2 && !d; a++) {
-        const kb = findKbLh();
+        const kb = document.getElementById('manual-input-action') || findKbLh();
         if (!kb) throw new Error('keyboard button not found (use "Pick keyboard button" on this page)');
         safeClick(kb);
-        d = await waitFor(() => barcodeDlg(), 3500);
+        d = await waitFor(() => barcodeDlg() || opBarcodeBox(), 15000);
       }
       if (!d) throw new Error('Type a Barcode dialog did not open');
       const prevToast = readToast();
       d.inp.focus();
       setNative(d.inp, mu);
       await sleep(150);
-      const enabled = await waitFor(() => !d.submit.disabled, 1500);
+      const enabled = d.submit && await waitFor(() => !d.submit.disabled, 1500);
       if (enabled) d.submit.click(); else pressEnter(d.inp);
       await sleep(500);
       const gotResp = await waitFor(() => {
@@ -4186,15 +4186,11 @@
     // in the list = an element that is exactly this MU, and HMT is not saying the list is empty
     const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('span,div,p,a,td').some(e => !e.children.length && vTxt(e).split(/\s*\(/)[0] === mu);
     if (inList() && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
-    const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
     if (!job.live) return 'TEST: would add to reverse';
-    vPress(key);
-    const box = await vNeedIt(() => vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vAll('input').pop(), 'barcode box');
-    box.focus(); setNative(box, mu);
-    const submit = await vNeedIt(() => vAll('button').find(b => /^submit$/i.test(vTxt(b).trim()) && !b.disabled), 'SUBMIT button');
-    if (box.value !== mu) throw new Error('barcode text is different');
-    vPress(submit);
-    await vIdle();
+    // same routine as the Start Add Linehaul button: opens the barcode box, types the MU, submits
+    const r = await processLhOne(mu, 'lh');
+    vSay('   add: ' + (r.user || 'failed') + (r.note ? ' - ' + r.note : ''));
+    if (!r.user) throw new Error(r.note || 'could not add the MU');
     const close = vBtn(/^close$/i); if (close) vPress(close);
     if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && inList(), 30000))) throw new Error('submitted but the MU is not in the list');
     return 'Done';
@@ -4488,7 +4484,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.7 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.9 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
