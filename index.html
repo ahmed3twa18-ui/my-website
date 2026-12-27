@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.1
+// @version      6.2
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.1';
+  const VER = '6.2';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4213,7 +4213,7 @@
     vSay('   helper ' + VER + ': adding to line haul');
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
     // in the list = an element that is exactly this MU, and HMT is not saying the list is empty
-    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('span,div,p,a,td').some(e => !e.children.length && vTxt(e).split(/\s*\(/)[0] === mu);
+    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('*').some(e => vTxt(e) === mu);
     if (inList() && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
     if (!job.live) return 'TEST: would add to reverse';
     // same routine as the Start Add Linehaul button: opens the barcode box, types the MU, submits
@@ -4517,7 +4517,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.1 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.2 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
