@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.3
+// @version      5.4
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.3';
+  const VER = '5.4';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4147,7 +4147,15 @@
     await vIdle();
     const row = await vNeedIt(() => vMuRow(mu), 'MU row with a Draft/Ready mark');
     if (row.state === 'Ready') return 'Ready';
-    if (!/\b0 selected\b/i.test(vPage())) throw new Error('something is already selected - clear the selection');
+    // something left ticked: untick it (selection only), then carry on
+    const none = () => /\b0 selected\b/i.test(vPage());
+    for (let n = 0; n < 2 && !none(); n++) {
+      const ticked = new Set(document.querySelectorAll('input[type=checkbox]:checked,[role=checkbox][aria-checked="true"],mat-checkbox.mat-mdc-checkbox-checked input,mat-checkbox.mat-checkbox-checked input'));
+      ticked.forEach(c => { if (!panel.contains(c) && !c.closest('mat-slide-toggle') && c.getAttribute('role') !== 'switch') c.click(); });
+      await waitFor(none, 8000);
+      await vIdle();
+    }
+    if (!none()) throw new Error('something is already selected and could not be unticked');
     if (!job.live) return 'TEST: would press Ready';
     vPress(row.check.querySelector('input') || row.check);
     if (!(await waitFor(() => /\b1 selected\b/i.test(vPage()), 10000))) throw new Error('the box was not ticked');
@@ -4475,7 +4483,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.3 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.4 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
