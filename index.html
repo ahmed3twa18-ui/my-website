@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      5.6
+// @version      5.7
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '5.6';
+  const VER = '5.7';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4181,8 +4181,11 @@
     if (!(add.checked || add.getAttribute('aria-checked') === 'true')) throw new Error('ADD MODE is off');
   }
   const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
+    vSay('   helper ' + VER + ': adding to line haul');
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
-    if (vPage().includes(mu) && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
+    // in the list = an element that is exactly this MU, and HMT is not saying the list is empty
+    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('span,div,p,a,td').some(e => !e.children.length && vTxt(e).split(/\s*\(/)[0] === mu);
+    if (inList() && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
     const key = await vNeedIt(() => vAll('button').find(b => /keyboard/i.test(vTxt(b) + ' ' + b.innerHTML)), 'keyboard button');
     if (!job.live) return 'TEST: would add to reverse';
     vPress(key);
@@ -4193,7 +4196,7 @@
     vPress(submit);
     await vIdle();
     const close = vBtn(/^close$/i); if (close) vPress(close);
-    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && vPage().includes(mu), 30000))) throw new Error('submitted but the MU is not in the list');
+    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && inList(), 30000))) throw new Error('submitted but the MU is not in the list');
     return 'Done';
   });
   async function vAfterMail(job, res) {
@@ -4485,7 +4488,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.6 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 5.7 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
