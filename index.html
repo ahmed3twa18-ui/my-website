@@ -3103,7 +3103,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.0
+// @version      6.1
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3120,7 +3120,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.0';
+  const VER = '6.1';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4158,10 +4158,16 @@
   async function vEditReady(mu, row) {
     vSay('   open the pencil of ' + mu);
     vPress(await vNeedIt(() => vPencil(row.box), 'pencil'));
-    await vIdle();
-    if (!/\/edit/.test(location.hash) || !vPage().includes(mu)) throw new Error('the edit page of this MU did not open');
-    vPress(await vNeedIt(() => vFind(/^delivery info$/i, 'a,button,span,div,li,md-tab-item'), 'Delivery Info'));
-    await vIdle();
+    await vNeedIt(() => /\/edit/.test(location.hash) && vPage().includes(mu), 'edit page of this MU');
+    vSay('   open Delivery Info');
+    const shown = () => /who is delivering it/i.test(vPage());
+    for (let n = 0; n < 3 && !shown(); n++) {
+      vPress(await vNeedIt(() => vFind(/^delivery info$/i, 'a,button,span,div,li,md-tab-item'), 'Delivery Info tab'));
+      await waitFor(shown, 8000);
+    }
+    if (!shown()) throw new Error('Delivery Info did not open');
+    // the list already showed EG-Network Hub for this MU: only Ready is left
+    if (row.hub) return vPressReady();
     const fields = () => vAll('input:not([type=checkbox]):not([type=radio])');
     const label = e => [e.placeholder, e.getAttribute('aria-label'), e.value, e.parentElement && e.parentElement.innerText].join(' ');
     const dest = await vNeedIt(() => { const f = fields(), k = f.findIndex(e => /transport company/i.test(label(e))); return k >= 0 && f[k + 1]; }, 'destination box (under Transport company)');
@@ -4171,9 +4177,12 @@
     dest.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
     vPress(await vNeedIt(() => vAll('li,div,span,md-option,mat-option,[role=option]').find(e => !e.children.length && vTxt(e).trim() === 'EG-Network Hub' && e.getBoundingClientRect().top > dest.getBoundingClientRect().top), 'EG-Network Hub in the list'));
     await vIdle();
+    await vPressReady();
+  }
+  async function vPressReady() {
     const btn = await vNeedIt(() => { const b = vBtn(/^(check|done)?\s*ready$/i); return b && !b.disabled && b; }, 'enabled Ready button');
     vSay('   press Ready'); vPress(btn);
-    await vIdle();
+    await sleep(2000);
   }
   const vReady = (job, mu, empty) => vStep(job, mu, 'Ready', async () => {
     if (!location.hash.startsWith('#/dispatch/handovers')) location.hash = '#/dispatch/handovers';
@@ -4508,7 +4517,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.0 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.1 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
