@@ -1501,7 +1501,8 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
-        "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Sailer", "سيلرز هب", "سيلر هب"],
+        "Decathlon Egypt": ["Decathlon Egypt", "Decathlon", "Decahtlon", "ديكاتلون"],
+        "Sellers_Hub": ["Sellers_Hub", "Sellers Hub", "Seller Hub", "Seller", "Sailer", "سيلرز هب", "سيلر هب"],
         "Al-Ittihad Store": ["Al-Ittihad Store", "Al_Ittihad", "Al Ittihad", "الاتحاد"],
         "MegaVolt": ["MegaVolt", "Mega volt", "Mega_volt", "ميجا فولت"],
         Agyad: ["Agyad", "أجياد", "اجياد"],
@@ -1729,7 +1730,7 @@
         const processLine = (line, source) => {
           if (!line.trim()) return;
           const audit = (kind, result) => actualAudit.push({ source, line, kind, result });
-          if (isHeaderOrSummaryLine(line)) { audit("ignored", "– Header/summary: ignored"); return; }
+          if (!/^\s*seller\s*\t\s*\d+\s*$/i.test(line) && isHeaderOrSummaryLine(line)) { audit("ignored", "– Header/summary: ignored"); return; }
           let work = line;
           const status = classifyException(line);
           if (status) {
@@ -1748,7 +1749,7 @@
               let qi = -1;
               for (let i = cols.length - 1; i >= 0; i--) if (isQty(cols[i])) { qi = i; break; }
               const ni = cols.findIndex((c, i) => i !== qi && /\p{L}/u.test(c) && !DATE_LIKE.test(c));
-              if (qi >= 0 && ni >= 0) found = { sellerName: stripNoiseWords(cols[ni]), qty: Number(cols[qi]) };
+              if (qi >= 0 && ni >= 0) found = { sellerName: stripNoiseWords(cols[ni]) || (/^seller$/i.test(cols[ni]) ? cols[ni] : ""), qty: Number(cols[qi]) };
               if (found && !found.sellerName) found = null;
             }
             if (!found) found = parseActualQuantityLine(t);
