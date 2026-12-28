@@ -2555,6 +2555,8 @@
             reconcile({ parse: false, openTab: false });
             const again = findUnmatchedNames(); // second look at whatever is still alone
             if (again.fm.length && again.act.length) n += await aiLinkSellers(again);
+            // whatever the AI left alone still gets the sound-alike rules
+            aiFailed = true; n += localFuzzyLink(); aiFailed = false;
           } catch (x) {
             aiFailed = true; reconcile({ parse: false, openTab: false }); aiFailed = false;
             throw x;
