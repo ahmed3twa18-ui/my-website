@@ -916,7 +916,7 @@
           localStorage.removeItem(REASON_OVR_KEY);
           rowRouteOverrides = {};
           reasonOverrides = {};
-          localStorage.removeItem("shipment_extractor_ai_aliases_v2");
+          localStorage.removeItem("shipment_extractor_ai_aliases_v3");
           aiAliases = {};
           localStorage.removeItem("shipment_extractor_route_overrides_v1");
           routeOverrides = {};
@@ -1519,7 +1519,7 @@
       };
 
       // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
-      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v2";
+      const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v3";
       let aiAliases = {};
       try { aiAliases = JSON.parse(localStorage.getItem(AI_ALIAS_KEY) || "{}") || {}; } catch { aiAliases = {}; }
 
@@ -2435,7 +2435,8 @@
 
       async function aiLinkSellers(u) {
         const known = Object.values(SELLER_ALIASES).map((x) => x.join(" / "));
-        const A = u.fm.map((n, i) => {
+        const allFm = [...new Set(fmRows.map((r) => r.sellerName).filter(Boolean))];
+        const A = allFm.map((n, i) => {
           const rows = fmRows.filter((r) => r.sellerName === n);
           return `${i}: ${n} (sent: ${rows.reduce((t, r) => t + (Number(r.shipmentCount) || 0), 0)}, route: ${rows[0]?.route || "?"})`;
         }).join("\n");
@@ -2445,6 +2446,7 @@
           "List A = seller names from FM images (usually Arabic).\nList B = seller names from the actual received data / courier messages / sheet (usually English or Arabic).\n" +
           "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
           "Names in B are often typed by ear or misspelled, and may be only one word of the name in A. Use the counts as extra evidence (similar counts support a match), never as the only reason.\n" +
+          "Short forms count: one word of a longer name ('Mega' = 'Cairo Mega Store'), a missing Store/Toys/Marketplace, typos. Arabic has no P or V, so b/p and f/v are interchangeable. Several B items may be the same A item. If two A items fit equally well, leave that B item out.\n" +
           "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
           "If you are not sure, do not link: the name is then listed on its own, which is better than giving it to the wrong seller.\n" +
           "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
@@ -2454,7 +2456,7 @@
         const pairs = Array.isArray(parsed) ? parsed : [];
         let added = 0;
         pairs.forEach((p) => {
-          const an = u.fm[Number(p?.a)];
+          const an = allFm[Number(p?.a)];
           const bn = u.act[Number(p?.b)];
           if (an == null || bn == null) return;
           const bk = baseKey(bn), ak = baseKey(an);
@@ -2541,7 +2543,7 @@
         reconcile();
         if (actualUnparsed.length) alert("تنبيه: السطور دي مافهمتهاش ومتحسبتش:\n" + actualUnparsed.map((u) => u.line).join("\n"));
         let u = findUnmatchedNames();
-        if (!u.fm.length || !u.act.length) return;
+        if (!u.act.length) return;
         if (!getApiKey()) {
           showNote("Some names are unlinked. Pin a Gemini API key for auto-linking, or link them manually below.");
           return;
