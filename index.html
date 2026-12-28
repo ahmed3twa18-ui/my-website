@@ -2408,7 +2408,9 @@
         return pool.map((p) => ({ name: p, sc: nameScore(p, name) })).filter((x) => x.sc >= 0.5).sort((x, y) => y.sc - x.sc).slice(0, 3);
       }
 
+      let aiFailed = false;
       function localFuzzyLink() {
+        if (getApiKey() && !aiFailed) return 0;
         const u = findUnmatchedNames();
         if (!u.fm.length || !u.act.length) return 0;
         const cand = [];
@@ -2444,6 +2446,7 @@
           "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
           "Names in B are often typed by ear or misspelled, and may be only one word of the name in A. Use the counts as extra evidence (similar counts support a match), never as the only reason.\n" +
           "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
+          "If you are not sure, do not link: the name is then listed on its own, which is better than giving it to the wrong seller.\n" +
           "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
           "List A:\n" + A + "\n\nList B:\n" + B + "\n\n" +
           'Return ONLY a JSON array using the numbers: [{"b":<number from B>,"a":<number from A>}]. Return [] if none.';
@@ -2534,6 +2537,7 @@
       async function smartReconcile() {
         if (smartBusy) return;
         await ensureEnglishNames();
+        if (getApiKey()) { Object.keys(aiAliases).forEach((k) => delete aiAliases[k]); persistAliases(); }
         reconcile();
         if (actualUnparsed.length) alert("تنبيه: السطور دي مافهمتهاش ومتحسبتش:\n" + actualUnparsed.map((u) => u.line).join("\n"));
         let u = findUnmatchedNames();
@@ -2545,7 +2549,16 @@
         smartBusy = true;
         setPill("dash1Status", "working", "AI matching");
         try {
-          const n = await aiLinkSellers(u);
+          let n = 0;
+          try {
+            n = await aiLinkSellers(u);
+            reconcile({ parse: false, openTab: false });
+            const again = findUnmatchedNames(); // second look at whatever is still alone
+            if (again.fm.length && again.act.length) n += await aiLinkSellers(again);
+          } catch (x) {
+            aiFailed = true; reconcile({ parse: false, openTab: false }); aiFailed = false;
+            throw x;
+          }
           reconcile({ parse: false, openTab: false });
           const left = findUnmatchedNames();
           showNote(
