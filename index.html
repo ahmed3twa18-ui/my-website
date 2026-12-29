@@ -3123,7 +3123,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.2
+// @version      6.4
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3140,7 +3140,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.2';
+  const VER = '6.4';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4232,16 +4232,22 @@
   const vReverse = (job, mu) => vStep(job, mu, 'Line haul', async () => {
     vSay('   helper ' + VER + ': adding to line haul');
     if (!/linehauls\/\d+/.test(location.hash) || !vBtn(/^reverse movable units$/i)) await vOpenReverse();
-    // in the list = an element that is exactly this MU, and HMT is not saying the list is empty
-    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('*').some(e => vTxt(e) === mu);
-    if (inList() && !vFind(/type a barcode/i, 'h1,h2,h3,div,span')) return 'Done (already there)';
+    const inList = () => !/no reverse movable units scanned/i.test(vPage()) && vAll('td,div,span,a,p').some(e => vTxt(e) === mu);
+    // try to close the barcode box, but never stop the cycle because of it
+    const closeBox = () => {
+      const d = barcodeDlg() || opBarcodeBox();
+      const c = d && [...d.box.querySelectorAll('button')].filter(vis).find(b => /^(close|cancel)$/i.test(vTxt(b)));
+      if (c) vPress(c);
+    };
+    if (inList()) { closeBox(); return 'Done (already there)'; }
     if (!job.live) return 'TEST: would add to reverse';
-    // same routine as the Start Add Linehaul button: opens the barcode box, types the MU, submits
     const r = await processLhOne(mu, 'lh');
     vSay('   add: ' + (r.user || 'failed') + (r.note ? ' - ' + r.note : ''));
     if (!r.user) throw new Error(r.note || 'could not add the MU');
-    const close = vBtn(/^close$/i); if (close) vPress(close);
-    if (!(await waitFor(() => !vFind(/type a barcode/i, 'h1,h2,h3,div,span') && inList(), 30000))) throw new Error('submitted but the MU is not in the list');
+    if (!/added to line haul/i.test(r.note) && !(await waitFor(inList, 30000))) throw new Error('submitted but the MU is not in the list');
+    closeBox();
+    await sleep(1000);
+    vSay('   confirmed, going on');
     return 'Done';
   });
   async function vAfterMail(job, res) {
@@ -4537,7 +4543,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.2 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.4 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
