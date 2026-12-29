@@ -1501,6 +1501,7 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
+        "El sajed store": ["El sajed store", "El saged store", "الساجد"],
         "Bebo toys": ["Bebo toys", "Bebo", "بيبو"],
         "Pepo Toys": ["Pepo Toys", "Pepo"],
         "Decathlon Egypt": ["Decathlon Egypt", "Decathlon", "Decahtlon", "ديكاتلون"],
@@ -2396,7 +2397,9 @@
           const [s, l] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
           if (s.every((w) => l.includes(w)) && s.join("").length >= 4) sc = 0.95;
         }
-        const sa = skeleton(a), sb = skeleton(b);
+        // generic words like "store" must not make two names look alike
+        const core = (n) => skeleton(coreTokens(n).join(" ") || n);
+        const sa = core(a), sb = core(b);
         if (sa.length >= 2 && sb.length >= 2) {
           if (sa.length >= 3 && sb.length >= 3) {
             sc = Math.max(sc, sim(sa, sb));
@@ -2466,6 +2469,8 @@
           if (an == null || bn == null) return;
           const bk = baseKey(bn), ak = baseKey(an);
           if (!bk || !ak || bk === ak) return;
+          // two English names that look nothing alike are not the same seller ("Alsafeer store" / "RSA Store")
+          if (!/[\u0600-\u06FF]/.test(an + bn) && nameScore(an, bn) < 0.45) return;
           aiAliases[bk] = ak;
           added++;
         });
