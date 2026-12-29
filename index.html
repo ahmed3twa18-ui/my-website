@@ -1666,6 +1666,10 @@
       const DATE_LIKE = /^\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}$/;
 
       // One number + the rest of the words = quantity + seller. Anything unclear returns null (and is reported, never dropped silently).
+      function unwrapWarehouse(n) {
+        const m = String(n ?? "").match(/^\s*(?:EG[-_ ]*)?VPU[-_ ]*Own[-_ ]*(.+?)(?:[-_ ]+Warehouse)?\s*$/i);
+        return m ? m[1] : n;
+      }
       function parseActualQuantityLine(line) {
         const t = normalizeActualLine(line)
           .replace(/(\d),(\d{3})(?!\d)/g, "$1$2")
@@ -1751,7 +1755,8 @@
               let qi = -1;
               for (let i = cols.length - 1; i >= 0; i--) if (isQty(cols[i])) { qi = i; break; }
               const ni = cols.findIndex((c, i) => i !== qi && /\p{L}/u.test(c) && !DATE_LIKE.test(c));
-              if (qi >= 0 && ni >= 0) found = { sellerName: stripNoiseWords(cols[ni]) || (/^seller$/i.test(cols[ni]) ? cols[ni] : ""), qty: Number(cols[qi]) };
+              if (qi >= 0 && ni >= 0) cols[ni] = unwrapWarehouse(cols[ni]);
+          found = { sellerName: stripNoiseWords(cols[ni]) || (/^seller$/i.test(cols[ni]) ? cols[ni] : ""), qty: Number(cols[qi]) };
               if (found && !found.sellerName) found = null;
             }
             if (!found) found = parseActualQuantityLine(t);
