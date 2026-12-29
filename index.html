@@ -1300,6 +1300,7 @@
             const route = normalizeRoute((zone && (!rawRoute || /warehouse|vpu-own/i.test(rawRoute)) ? zone : rawRoute).slice(0, 60));
             const shipmentCount = Number(item?.shipmentCount ?? item?.count ?? 0) || 0;
             if (!sellerName && !shipmentCount) return;
+            learnArabic(sellerName, String(item?.sellerArabic ?? "").trim());
             const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}||${shipmentCount}`;
             if (!local.has(k)) local.set(k, []);
             local.get(k).push({ sellerName, route, shipmentCount });
@@ -1375,7 +1376,8 @@
           'If a row\'s route is a seller warehouse name (contains "VPU-Own" or "Warehouse"), find which line it belongs to using ANY information in the images: a zone / area / address / hub column, or a group heading above the row. Put that line in "zone", preferably as one of: ' + ALLOWED_ROUTES.join(' | ') + '. ' +
           'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
-          'Return ONLY JSON array of arrays: [[{"sellerName":"","route":"","zone":"","shipmentCount":0}]].';
+          'If there is a "Seller Arabic" column, copy its value for the row into "sellerArabic" and take "sellerName" from the "Client name" column. If there is an "LH" column, it is the line: use it as "route", never the warehouse in the "Hub" column. ' +
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","sellerArabic":"","route":"","zone":"","shipmentCount":0}]].';
 
         const worker = async () => {
         while (activeJob.queue.length) {
@@ -1519,6 +1521,38 @@
         "R&D": ["R&D", "R and D", "R D", "RD", "آر أند دي", "ار اند دي", "ار دي"]
       };
 
+      // Arabic names as the FM sheet writes them ("Seller Arabic" column): cleaned Arabic -> client name
+      const FM_AR_KEY = "shipment_extractor_fm_arabic_v1";
+      const fmArabic = new Map(), fmArabicClash = new Set();
+      let fmArabicLearned = {};
+      try { fmArabicLearned = JSON.parse(localStorage.getItem(FM_AR_KEY) || "{}") || {}; } catch {}
+      function addArabic(client, arabic) {
+        const full = cleanName(arabic);
+        if (!client || !full || !hasArabic(full)) return;
+        const short = full.replace(/^(متجر|مول)\s+|\s+(تويز|ستور|استور|شوب|ايجيبت|تي في|سبورت|بيتس)$/g, "").trim();
+        for (const k of new Set([full, short])) {
+          if (!k || fmArabicClash.has(k)) continue;
+          const old = fmArabic.get(k);
+          // two sellers with the same Arabic name (Bebo / Pepo): do not guess between them
+          if (old && cleanName(old) !== cleanName(client)) { fmArabic.delete(k); fmArabicClash.add(k); }
+          else fmArabic.set(k, client);
+        }
+      }
+      let fmArabicReady = false;
+      function arabicClient(name) {
+        if (!fmArabicReady) {
+          fmArabicReady = true;
+          "Buy to Buy.=باي تو باي|A&Z1=ايه اند زد 1|Adam Stoore=ادم ستور|Baby Mall=بيبي مول|bavllytoys=بافلي تويز|Bebo toys=بيبو تويز|JoJo Toys=جوجو تويز|Markiito=ماركيتو|Maryo Store=ماريو استور|Nnanosa Store=نانوسا استور|NoniI=نوني|Toys-Store=متجر الالعاب|Trend Hub.=تريند هب|Woddyy=وودي|3B Toys for boys=ثري بي تويز فور بويز|Alsakary Toys=السكاري تويز|Badr_marketplace=بدر ماركت بليس|Cocktail Store_55=كوكتيل ستور 55|El saged store=الساجد ستور|Faridapets=فريدة بيتس|Fox-tv=فوكس تي في|Guzellegypt=جوزيل ايجيبت|HANADY mall=مول هنادي|Happiness Toy's=هابينيس تويز|Hi_Home=هاي هوم|Kazaloon=كازالون|Opal home=أوبال هوم|Kitchen 360=كيتشن 360|Kor Store=كور ستور|Krist-Store=كريست ستور|Mero cosmetics shop=ميرو كوزمتكس شوب|MG STOR=ام جى ستور|Mood House=مود هاوس|oceans gifts=أوشنز جيفتس|ORGO=اورجو|Pepo Toys=بيبو تويز|RSA Store=ار اس ايه ستور|Setadel=سيتاديل|SEVOTOYSS=سيفو تويز|virex sport=فيريكس سبورت|Al-Ittihad Store=متجر الاتحاد|MegaVolt=ميجا فولت|New Bird=نيو بيرد|Paris=باريس|Zacshop=زاكشوب|Art Studio EG=ارت ستوديو ايج".split("|").forEach((x) => { const [c, a] = x.split("="); addArabic(c, a); });
+          Object.entries(fmArabicLearned).forEach(([a, c]) => addArabic(c, a));
+        }
+        return fmArabic.get(cleanName(name)) || null;
+      }
+      function learnArabic(client, arabic) {
+        if (!client || !arabic || !hasArabic(arabic) || hasArabic(client)) return;
+        arabicClient(""); addArabic(client, arabic); fmArabicLearned[arabic] = client;
+        try { localStorage.setItem(FM_AR_KEY, JSON.stringify(fmArabicLearned)); } catch {}
+      }
+
       // AI-learned aliases: cleaned name -> cleaned canonical name (persisted)
       const AI_ALIAS_KEY = "shipment_extractor_ai_aliases_v3";
       let aiAliases = {};
@@ -1591,6 +1625,8 @@
       function en(name) {
         const s = String(name ?? "").trim();
         if (!s || !hasArabic(s)) return s;
+        const fromFm = arabicClient(s);
+        if (fromFm) return fromFm;
         const k = cleanName(s);
         if (enMap[k]) return enMap[k];
         const c = canonicalOf(s);
@@ -1598,7 +1634,7 @@
       }
 
       function baseKey(name) {
-        const key = cleanName(en(name));
+        const key = cleanName(arabicClient(name) || en(name));
         if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
           if (aliases.some((alias) => cleanName(alias) === key)) return cleanName(canonical);
