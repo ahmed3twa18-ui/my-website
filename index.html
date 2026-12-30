@@ -444,7 +444,7 @@
       <header class="header">
         <div class="header-main">
           <h1>Shipment Extractor &amp; Reconciler</h1>
-          <span class="badge model-badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
+          <span class="badge model-badge">Model: gemini-3.8-flash • One image per request</span>
         </div>
         <label class="date-box"><span>Report date</span><input type="date" id="reportDate" /></label>
       </header>
@@ -467,6 +467,10 @@
             <div class="fm-stack"><button type="button" class="btn btn-primary" id="fmExtractBtn">Extract FM Data</button>
               <div class="fm-pair"><button type="button" class="btn btn-danger" id="fmClearBtn">Clear Files</button><button type="button" class="btn btn-secondary" id="fmRetryFailedBtn" disabled>Retry Failed (0)</button></div></div>
           </div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Paste FM rows (no AI)</h2></div>
+          <textarea id="fmPaste" dir="auto" rows="5" style="width:100%;box-sizing:border-box;" placeholder="الصق صفوف Excel، أو سطر لكل سيلر: LC Waikiki 272"></textarea>
+          <button type="button" class="btn btn-primary" id="fmPasteBtn">Add missing sellers</button>
         </div>
         <div class="card"><div class="card-head"><h2>2. Extracted Data Preview</h2><input type="search" id="fmSearch" placeholder="Search by seller, route..." /></div>
           <div class="mini-table-shell">
@@ -705,10 +709,10 @@
     (() => {
       const PINNED_KEY = "shipment_extractor_pinned_key_v1";
       const STATE_KEY = "shipment_extractor_saved_state_v1";
-      const MODEL = "gemini-3.5-flash-lite";
-      const BATCH_SIZE = 3;
+      const MODEL = "gemini-3.8-flash";
+      const BATCH_SIZE = 1;
       const MAX_DIM = 2000;
-      const QUALITY = 0.85;
+      const QUALITY = 0.95;
       const EXC_LABEL = { "إجازة": "On Leave", "مش جاهز": "Not Ready", "مرتجع": "Return", "تأجيل": "Postponed", "تسليم": "Delivery" };
       const imgLabel = (n) => `${n} image${n === 1 ? "" : "s"}`;
 
@@ -1211,6 +1215,18 @@
         return c;
       }
 
+      // free tier: 5 requests per minute, so calls wait for a free slot instead of failing
+      let sentAt = [], freeTier = false; // slow down only after Google says this key is on the free tier
+      async function geminiSlot() {
+        for (;;) {
+          const now = Date.now();
+          sentAt = sentAt.filter((t) => now - t < 61000);
+          if (!freeTier || sentAt.length < 5) { sentAt.push(now); return; }
+          showNote("مستني حد Gemini المجاني (5 طلبات في الدقيقة)… هيكمل لوحده.");
+          await new Promise((r) => setTimeout(r, 61000 - (now - sentAt[0])));
+        }
+      }
+
       async function callGemini(parts) {
         const key = getApiKey();
         if (!key) throw new Error("Pin your Gemini API key first.");
@@ -1220,8 +1236,9 @@
           generationConfig: { temperature: 0, responseMimeType: "application/json" }
         });
         let lastErr;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 6; attempt++) {
           try {
+            await geminiSlot();
             const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -1238,8 +1255,11 @@
             return parseJsonLoose(text);
           } catch (e) {
             lastErr = e;
-            if (!(e.retry || e instanceof TypeError) || attempt === 2) break;
-            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+            if (/free_tier/i.test(e.message || "")) freeTier = true;
+            if (!(e.retry || e instanceof TypeError) || attempt === 5) break;
+            const m = /retry in ([\d.]+)(ms|s)/i.exec(e.message || ""); // Google says how long to wait
+            const wait = m ? Number(m[1]) * (m[2] === "s" ? 1000 : 1) + 1000 : 1500 * (attempt + 1);
+            await new Promise((r) => setTimeout(r, wait));
           }
         }
         throw lastErr;
@@ -1303,7 +1323,7 @@
             learnArabic(sellerName, String(item?.sellerArabic ?? "").trim());
             const k = `${sellerName.toLowerCase()}||${route.toLowerCase()}||${shipmentCount}`;
             if (!local.has(k)) local.set(k, []);
-            local.get(k).push({ sellerName, route, shipmentCount });
+            local.get(k).push({ sellerName, hub: String(item?.hub ?? "").trim(), route, shipmentCount });
           });
           local.forEach((rows, k) => {
             const already = seenMax.get(k) || 0;
@@ -1311,7 +1331,7 @@
             rows.slice(already).forEach((r) => {
               const mk = `${r.sellerName.toLowerCase()}||${r.route.toLowerCase()}`;
               const prev = map.get(mk);
-              if (prev) prev.shipmentCount += r.shipmentCount;
+              if (prev) { prev.shipmentCount += r.shipmentCount; prev.hub = prev.hub || r.hub; }
               else map.set(mk, { ...r });
             });
             seenMax.set(k, Math.max(already, rows.length));
@@ -1323,6 +1343,30 @@
         renderFm();
         saveState();
       }
+
+      // Pasted FM rows are read by code only: nothing is guessed or skipped silently
+      if ($("fmPasteBtn")) $("fmPasteBtn").onclick = () => {
+        const known = new Set(fmRows.map((r) => normalizeSeller(r.sellerName)));
+        const bad = [], skipped = [], added = [];
+        $("fmPaste").value.split(/\r?\n/).forEach((line) => {
+          if (!line.trim()) return;
+          let cells = line.split("\t").map((x) => x.trim()).filter(Boolean);
+          if (cells.some((c) => /^(client name|seller name)$/i.test(c))) return; // header row
+          if (cells.length < 2) { const m = line.trim().match(/^(.*?)[\s:=-]+(\d+)$/); cells = m ? [m[1].trim(), m[2]] : cells; }
+          const count = Number(cells[cells.length - 1]);
+          const h = cells.findIndex((c) => /vpu-own/i.test(c));
+          const hub = h >= 0 ? cells[h] : "";
+          const sellerName = h >= 0 && cells.length > 2 ? cells[h + 1] : cells[0];
+          const route = cells.find((c) => /^EG-(Primary|Secondary)/i.test(c)) || "";
+          if (cells.length < 2 || !sellerName || !Number.isInteger(count)) { bad.push(line); return; }
+          if (known.has(normalizeSeller(sellerName))) { skipped.push(sellerName); return; }
+          added.push({ sellerName, hub, route, shipmentCount: count });
+        });
+        fmBaseRows.push(...added);
+        rebuildFm();
+        $("fmPaste").value = bad.join("\n");
+        alert(`اتضاف: ${added.length}` + (skipped.length ? `\nموجودين قبل كده: ${skipped.join(", ")}` : "") + (bad.length ? `\nسطور مافهمتهاش (سيبتها في الخانة): ${bad.length}` : ""));
+      };
 
       const fmToTsv = () =>
         ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${en(r.sellerName)}\t${r.route}\t${r.shipmentCount}`)].join("\n");
@@ -1371,13 +1415,14 @@
         const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
         const prompt =
           'Extract FM rows from EACH image in order. ' +
+          'Include EVERY row of every table and every seller written in a message, from the first to the last, including filtered or very small rows and short names such as "LC". Never skip or merge rows. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
           'If a row\'s route is a seller warehouse name (contains "VPU-Own" or "Warehouse"), find which line it belongs to using ANY information in the images: a zone / area / address / hub column, or a group heading above the row. Put that line in "zone", preferably as one of: ' + ALLOWED_ROUTES.join(' | ') + '. ' +
           'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
-          'If there is a "Seller Arabic" column, copy its value for the row into "sellerArabic" and take "sellerName" from the "Client name" column. If there is an "LH" column, it is the line: use it as "route", never the warehouse in the "Hub" column. ' +
-          'Return ONLY JSON array of arrays: [[{"sellerName":"","sellerArabic":"","route":"","zone":"","shipmentCount":0}]].';
+          'If there is a "Seller Arabic" column, copy its value for the row into "sellerArabic" and take "sellerName" from the "Client name" column. If there is an "LH" column, it is the line: use it as "route", never the warehouse in the "Hub" column. Copy the "Hub" cell into "hub" (empty if there is no such column). ' +
+          'Return ONLY JSON array of arrays: [[{"sellerName":"","sellerArabic":"","hub":"","route":"","zone":"","shipmentCount":0}]].';
 
         const worker = async () => {
         while (activeJob.queue.length) {
@@ -1397,7 +1442,7 @@
           }
           if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
           try {
-            const parsed = await callGeminiChecked(parts);
+            const parsed = await callGemini(parts);
             if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
               valid.forEach((idx, i) => {
                 fmRowsByFile[idx] = parsed[i] || [];
@@ -1409,6 +1454,28 @@
             } else {
               valid.forEach((idx) => nextFailed.add(idx));
               activeJob.errors.push("Unrecognized Gemini response format.");
+            }
+            // automatic second look: ask only for the rows the first reading left out
+            if (valid.length === 1 && Array.isArray(fmRowsByFile[valid[0]])) {
+              const rows = fmRowsByFile[valid[0]];
+              try {
+                // up to 2 review rounds; stops early once a round changes nothing
+                for (let round = 0; round < 2; round++) {
+                const before = JSON.stringify(rows);
+                const more = await callGemini([...parts, { text: "These sellers were already extracted from the image: " + JSON.stringify(rows.map((r) => r?.sellerName)) +
+                  ". Look at the image again, row by row from top to bottom and including any message text. Return ONLY a flat JSON array, with the same fields, of the rows that are MISSING from that list, plus any listed row whose shipmentCount differs from the image (extracted counts: " + JSON.stringify(rows.map((r) => r?.shipmentCount)) + "). Return [] if all is correct." }]);
+                const have = new Set(rows.map((r) => normalizeSeller(r?.sellerName)));
+                (Array.isArray(more) ? more.flat() : []).forEach((r) => {
+                  const k = normalizeSeller(r?.sellerName);
+                  if (k && !have.has(k)) { have.add(k); rows.push(r); return; }
+                  const same = rows.filter((x) => normalizeSeller(x?.sellerName) === k);
+                  if (same.length === 1 && Number(r?.shipmentCount) > 0) same[0].shipmentCount = Number(r.shipmentCount);
+                });
+                if (JSON.stringify(rows) === before && rows.length) break;
+                }
+              } catch (e) {
+                activeJob.errors.push(`${fmFiles[valid[0]]?.name || valid[0]}: missing-row check failed, review this image.`);
+              }
             }
             valid.forEach((idx) => {
               if (Array.isArray(fmRowsByFile[idx]) && !fmRowsByFile[idx].length) {
@@ -1503,6 +1570,7 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
+        "LC Waikiki": ["LC Waikiki", "LC", "LCW", "LC Waiki", "ال سي", "ال سي وايكيكي"],
         "El sajed store": ["El sajed store", "El saged store", "الساجد"],
         "Bebo toys": ["Bebo toys", "Bebo", "بيبو"],
         "Pepo Toys": ["Pepo Toys", "Pepo"],
@@ -1633,7 +1701,30 @@
         return c ? c.charAt(0).toUpperCase() + c.slice(1) : s;
       }
 
+      // "EG-VPU-Own-New Bird Warehouse" -> "New Bird"
+      function stripHub(name) {
+        return String(name ?? "").replace(/^\s*(?:eg[\s_-]*)?vpu[\s_-]*own[\s_-]*/i, "").replace(/[\s_-]*warehouse\s*$/i, "").trim();
+      }
+
+      // hub name -> client name, taken from the FM rows themselves
+      let hubLinks = new Map(), hubLinksFor = null;
+      function hubLink(key) {
+        if (hubLinksFor !== fmRows) {
+          hubLinksFor = fmRows;
+          hubLinks = new Map();
+          const clients = new Set(fmRows.map((r) => baseKey(r.sellerName)));
+          fmRows.forEach((r) => {
+            const h = baseKey(r.hub), c = baseKey(r.sellerName);
+            if (!h || !c || h === c || clients.has(h)) return;
+            // one hub shared by different clients is ambiguous: do not link by it
+            hubLinks.set(h, hubLinks.has(h) && hubLinks.get(h) !== c ? "" : c);
+          });
+        }
+        return hubLinks.get(key) || "";
+      }
+
       function baseKey(name) {
+        name = stripHub(name);
         const key = cleanName(arabicClient(name) || en(name));
         if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
@@ -1644,7 +1735,8 @@
 
       function normalizeSeller(name) {
         const base = baseKey(name);
-        return aiAliases[base] || base;
+        const linked = hubLink(base) || base;
+        return aiAliases[linked] || linked;
       }
 
       const actualExceptionPatterns = [
@@ -1831,7 +1923,7 @@
                 .map((r) => {
                   const hit = fmByKey.get(normalizeSeller(r.sellerName));
                   const match = fmRows.length
-                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(en(hit))}</span>` : '<span class="chip chip-bad">✗ Not in FM</span>')
+                    ? (hit ? `<span class="chip chip-ok">✓ ${esc(en(hit))}</span>` : '<span class="chip chip-ok">✓ Collected (Extra)</span>')
                     : "";
                   return `<tr><td>${esc(en(r.sellerName))}</td><td>${esc(r.actual)}</td><td>${esc(r.source)}</td><td>${match}</td></tr>`;
                 })
@@ -1993,7 +2085,7 @@
         });
         map.forEach((act, key) => {
           if (!seen.has(key) && Number(act.actual || 0) > 0) {
-            const routeOrig = routeOverrides[key] ? normalizeRoute(routeOverrides[key]) : DEFAULT_EXTRA_ROUTE;
+            const routeOrig = routeOverrides[key] ? normalizeRoute(routeOverrides[key]) : (key === "lc waikiki" ? "EG-Primary-VDO-PUS First October" : DEFAULT_EXTRA_ROUTE);
             const rk = rowKey(act.sellerName, routeOrig);
             dash1Rows.push({
               date: dateVal,
@@ -2426,6 +2518,7 @@
       };
 
       function nameScore(a, b) {
+        a = stripHub(a); b = stripHub(b);
         const ta = coreTokens(a), tb = coreTokens(b);
         let sc = 0;
         if (ta.length && tb.length) {
@@ -2482,7 +2575,8 @@
         const allFm = [...new Set(fmRows.map((r) => r.sellerName).filter(Boolean))];
         const A = allFm.map((n, i) => {
           const rows = fmRows.filter((r) => r.sellerName === n);
-          return `${i}: ${n} (sent: ${rows.reduce((t, r) => t + (Number(r.shipmentCount) || 0), 0)}, route: ${rows[0]?.route || "?"})`;
+          const hub = [...new Set(rows.map((r) => stripHub(r.hub)).filter(Boolean))].join(" / ");
+          return `${i}: ${n}${hub ? ` | hub: ${hub}` : ""} (sent: ${rows.reduce((t, r) => t + (Number(r.shipmentCount) || 0), 0)}, route: ${rows[0]?.route || "?"})`;
         }).join("\n");
         const B = u.act.map((n, i) => `${i}: ${n} (received: ${actualRows.filter((r) => r.sellerName === n).reduce((t, r) => t + (Number(r.actual) || 0), 0)})`).join("\n");
         const prompt =
@@ -2491,6 +2585,7 @@
           "The same business is often written differently: Arabic vs English, transliteration (e.g. 'كيتشن هوم' = 'Kitchen Home', 'اجياد' = 'Agyad'), spelling, spacing, brand vs branch.\n" +
           "Names in B are often typed by ear or misspelled, and may be only one word of the name in A. Use the counts as extra evidence (similar counts support a match), never as the only reason.\n" +
           "Short forms count: one word of a longer name ('Mega' = 'Cairo Mega Store'), a missing Store/Toys/Marketplace, typos. Arabic has no P or V, so b/p and f/v are interchangeable. Several B items may be the same A item. If two A items fit equally well, leave that B item out.\n" +
+          "An item in A may show a client name and a hub name: a match with EITHER one counts.\n" +
           "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
           "If you are not sure, do not link: the name is then listed on its own, which is better than giving it to the wrong seller.\n" +
           "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
