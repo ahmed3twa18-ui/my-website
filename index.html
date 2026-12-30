@@ -444,7 +444,7 @@
       <header class="header">
         <div class="header-main">
           <h1>Shipment Extractor &amp; Reconciler</h1>
-          <span class="badge model-badge">Model: gemini-3.5-flash-lite • Turbo Batch</span>
+          <span class="badge model-badge">Model: gemini-3.8-flash • One image per request</span>
         </div>
         <label class="date-box"><span>Report date</span><input type="date" id="reportDate" /></label>
       </header>
@@ -705,10 +705,10 @@
     (() => {
       const PINNED_KEY = "shipment_extractor_pinned_key_v1";
       const STATE_KEY = "shipment_extractor_saved_state_v1";
-      const MODEL = "gemini-3.5-flash-lite";
-      const BATCH_SIZE = 3;
+      const MODEL = "gemini-3.8-flash";
+      const BATCH_SIZE = 1;
       const MAX_DIM = 2000;
-      const QUALITY = 0.85;
+      const QUALITY = 0.95;
       const EXC_LABEL = { "إجازة": "On Leave", "مش جاهز": "Not Ready", "مرتجع": "Return", "تأجيل": "Postponed", "تسليم": "Delivery" };
       const imgLabel = (n) => `${n} image${n === 1 ? "" : "s"}`;
 
@@ -1371,6 +1371,7 @@
         const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
         const prompt =
           'Extract FM rows from EACH image in order. ' +
+          'Include EVERY row of every table and every seller written in a message, from the first to the last, including filtered or very small rows and short names such as "LC". Never skip or merge rows. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
           'If a row\'s route is a seller warehouse name (contains "VPU-Own" or "Warehouse"), find which line it belongs to using ANY information in the images: a zone / area / address / hub column, or a group heading above the row. Put that line in "zone", preferably as one of: ' + ALLOWED_ROUTES.join(' | ') + '. ' +
@@ -1503,6 +1504,7 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
+        "LC Waikiki": ["LC Waikiki", "LC", "LCW", "LC Waiki", "ال سي", "ال سي وايكيكي"],
         "El sajed store": ["El sajed store", "El saged store", "الساجد"],
         "Bebo toys": ["Bebo toys", "Bebo", "بيبو"],
         "Pepo Toys": ["Pepo Toys", "Pepo"],
