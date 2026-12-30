@@ -1429,6 +1429,7 @@
         const nextFailed = new Set(failedIndices.filter((i) => !validIndices.includes(i) && i < fmFiles.length));
         const prompt =
           'Extract FM rows from EACH image in order. ' +
+          'Many images are very wide, thin Excel strips with tiny text and only a few rows. Read them line by line: take the name from "Client name" (check it against the "Hub" cell), and check every digit of "Count of Tracking". All the thin rows under the header count, including the last one. ' +
           'Include EVERY row of every table and every seller written in a message, from the first to the last, including filtered or very small rows and short names such as "LC". Never skip or merge rows. ' +
           'For every row, "route" must be the VPU / hub name exactly as written in English in the image (for example "VPU Nozha"). ' +
           'NEVER translate it to Arabic and NEVER use a report title such as "تقرير النزهة" as the route or the seller name. ' +
