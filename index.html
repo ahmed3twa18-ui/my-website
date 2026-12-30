@@ -1374,7 +1374,10 @@
       // every seller's line seen in FM is remembered and reused when a later day has no FM row for it
       const KNOWN_ROUTE_KEY = "shipment_extractor_known_routes_v1";
       function knownRoutes() {
-        try { return JSON.parse(localStorage.getItem(KNOWN_ROUTE_KEY) || "{}") || {}; } catch { return {}; }
+        // starting lines confirmed from FM sheets; anything read later overrides them
+        const known = {};
+        ["Alsafeer store", "Center Point"].forEach((n) => { known[normalizeSeller(n)] = "EG-Primary-VDO-PUS First October"; });
+        try { return Object.assign(known, JSON.parse(localStorage.getItem(KNOWN_ROUTE_KEY) || "{}")); } catch { return known; }
       }
       function learnRoutes() {
         const known = knownRoutes();
@@ -1464,7 +1467,7 @@
                 nextFailed.delete(idx);
               });
             } else if (valid.length === 1) {
-              fmRowsByFile[valid[0]] = Array.isArray(parsed) ? parsed : [];
+              fmRowsByFile[valid[0]] = Array.isArray(parsed) ? parsed.flat() : []; // two tables in one image come back nested
               nextFailed.delete(valid[0]);
             } else {
               valid.forEach((idx) => nextFailed.add(idx));
