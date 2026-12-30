@@ -710,6 +710,7 @@
       const PINNED_KEY = "shipment_extractor_pinned_key_v1";
       const STATE_KEY = "shipment_extractor_saved_state_v1";
       const MODEL = "gemini-3.8-flash";
+      const FALLBACK_MODEL = "gemini-3.5-flash-lite"; // text only (translate / link), when the daily quota ends
       const BATCH_SIZE = 1;
       const MAX_DIM = 2000;
       const QUALITY = 0.95;
@@ -1230,9 +1231,19 @@
       }
 
       async function callGemini(parts) {
+        try {
+          return await callGeminiModel(MODEL, parts);
+        } catch (e) {
+          // images stay on the main model so reading accuracy does not change
+          if (!/per.?day/i.test(e?.message || "") || parts.some((x) => !x.text)) throw e;
+          return await callGeminiModel(FALLBACK_MODEL, parts);
+        }
+      }
+
+      async function callGeminiModel(model, parts) {
         const key = getApiKey();
         if (!key) throw new Error("Pin your Gemini API key first.");
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
         const body = JSON.stringify({
           contents: [{ parts }],
           generationConfig: { temperature: 0, responseMimeType: "application/json" }
@@ -1245,7 +1256,7 @@
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
               const err = new Error(data?.error?.message || `HTTP ${res.status}`);
-              err.retry = [429, 500, 502, 503, 504].includes(res.status);
+              err.retry = [429, 500, 502, 503, 504].includes(res.status) && !/per.?day/i.test(err.message);
               throw err;
             }
             const cand = data?.candidates?.[0];
@@ -1706,8 +1717,30 @@
         return null;
       }
 
-      // The name as it must appear in every table: English only. Arabic names use the saved translation.
+      // Offline Arabic -> English, used when there is no saved AI translation (e.g. quota finished)
+      const AR_WORDS = {"تويز":"Toys","تويز":"Toys","العاب":"Toys","ستور":"Store","ستورز":"Stores","هوم":"Home","مول":"Mall","بيبي":"Baby","كيدز":"Kids","شوب":"Shop","شوبينج":"Shopping","فاشون":"Fashion","مصر":"Egypt","جروب":"Group","كيتشن":"Kitchen","ماركت":"Market","هاوس":"House","تك":"Tech","بيوتي":"Beauty","اونلاين":"Online","سنتر":"Center","جو":"Jo","جوجو":"JoJo","ادم":"Adam"};
+      const AR_LETTERS = {"ا":"a","ب":"b","ت":"t","ث":"th","ج":"g","ح":"h","خ":"kh","د":"d","ذ":"z","ر":"r","ز":"z","س":"s","ش":"sh","ص":"s","ض":"d","ط":"t","ظ":"z","ع":"a","غ":"gh","ف":"f","ق":"k","ك":"k","ل":"l","م":"m","ن":"n","ه":"h","و":"o","ي":"i","ى":"a","ة":"a","ء":"","ؤ":"o","ئ":"e","ڤ":"v","پ":"p","چ":"ch","گ":"g"};
+      const RECEIPT_WORD = /^(و|ب|ل)?(ال)?(استلام|استلم|استلمت|استلمنا|استلمه|استلمها|مستلم|تسليم|سلمت|سلمنا)$/;
+      function dropReceiptWords(text) {
+        const kept = String(text ?? "").split(/\s+/).filter((w) => !RECEIPT_WORD.test(normalizeActualLine(w).replace(/[^\u0621-\u064A]/g, "")));
+        return kept.join(" ").trim() || String(text ?? "").trim();
+      }
+      function translit(text) {
+        return normalizeActualLine(text).split(/\s+/).filter(Boolean).map((w) => {
+          if (AR_WORDS[w]) return AR_WORDS[w];
+          const out = w.replace(/^و(?=.{3})/, "w").replace(/^ي/, "y").replace(/[\u0600-\u06FF]/g, (c) => AR_LETTERS[c] ?? "");
+          return out.charAt(0).toUpperCase() + out.slice(1);
+        }).join(" ").trim();
+      }
+
+      // The name as it must appear in every table: English only, without receipt words.
       function en(name) {
+        const out = dropReceiptWords(enKnown(name));
+        return hasArabic(out) ? translit(out) : out;
+      }
+
+      // Saved translation / known brand (used for matching keys)
+      function enKnown(name) {
         const s = String(name ?? "").trim();
         if (!s || !hasArabic(s)) return s;
         const fromFm = arabicClient(s);
@@ -1742,7 +1775,7 @@
 
       function baseKey(name) {
         name = stripHub(name);
-        const key = cleanName(arabicClient(name) || en(name));
+        const key = cleanName(arabicClient(name) || dropReceiptWords(enKnown(name)));
         if (!key) return "";
         for (const [canonical, aliases] of Object.entries(SELLER_ALIASES)) {
           if (aliases.some((alias) => cleanName(alias) === key)) return cleanName(canonical);
@@ -2535,6 +2568,10 @@
       };
 
       function nameScore(a, b) {
+        return Math.max(rawNameScore(a, b), rawNameScore(en(a), en(b)));
+      }
+
+      function rawNameScore(a, b) {
         a = stripHub(a); b = stripHub(b);
         const ta = coreTokens(a), tb = coreTokens(b);
         let sc = 0;
@@ -2603,6 +2640,7 @@
           "Names in B are often typed by ear or misspelled, and may be only one word of the name in A. Use the counts as extra evidence (similar counts support a match), never as the only reason.\n" +
           "Short forms count: one word of a longer name ('Mega' = 'Cairo Mega Store'), a missing Store/Toys/Marketplace, typos. Arabic has no P or V, so b/p and f/v are interchangeable. Several B items may be the same A item. If two A items fit equally well, leave that B item out.\n" +
           "An item in A may show a client name and a hub name: a match with EITHER one counts.\n" +
+          "Ignore words like استلام / تسليم / اوردر, they are not part of the name. Arabic words may be translations ('العاب' = 'Toys').\n" +
           "For EVERY item in B, find the item in A that is the same business. Be generous with transliterations and translations, but do not match unrelated businesses.\n" +
           "If you are not sure, do not link: the name is then listed on its own, which is better than giving it to the wrong seller.\n" +
           "Known brand spellings (same business per line): " + JSON.stringify(known) + "\n\n" +
