@@ -1169,7 +1169,9 @@
           const img = new Image();
           img.onload = () => {
             URL.revokeObjectURL(url);
-            const ratio = Math.min(1, MAX_DIM / Math.max(img.width || 1, img.height || 1));
+            // thin table strips have tiny text: enlarge them instead of only ever shrinking
+            const side = Math.max(img.width || 1, img.height || 1);
+            const ratio = img.height < 400 ? Math.min(2, 3200 / side) : Math.min(1, MAX_DIM / side);
             const canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.round((img.width || 1) * ratio));
             canvas.height = Math.max(1, Math.round((img.height || 1) * ratio));
@@ -1340,6 +1342,7 @@
         addSource(fmBaseRows);
         fmRowsByFile.forEach(addSource);
         fmRows = Array.from(map.values());
+        learnRoutes();
         renderFm();
         saveState();
       }
@@ -1367,6 +1370,17 @@
         $("fmPaste").value = bad.join("\n");
         alert(`اتضاف: ${added.length}` + (skipped.length ? `\nموجودين قبل كده: ${skipped.join(", ")}` : "") + (bad.length ? `\nسطور مافهمتهاش (سيبتها في الخانة): ${bad.length}` : ""));
       };
+
+      // every seller's line seen in FM is remembered and reused when a later day has no FM row for it
+      const KNOWN_ROUTE_KEY = "shipment_extractor_known_routes_v1";
+      function knownRoutes() {
+        try { return JSON.parse(localStorage.getItem(KNOWN_ROUTE_KEY) || "{}") || {}; } catch { return {}; }
+      }
+      function learnRoutes() {
+        const known = knownRoutes();
+        fmRows.forEach((r) => { const k = normalizeSeller(r.sellerName); if (k && r.route) known[k] = r.route; });
+        try { localStorage.setItem(KNOWN_ROUTE_KEY, JSON.stringify(known)); } catch {}
+      }
 
       const fmToTsv = () =>
         ["Seller Name\tRoute\tShipment Count", ...fmRows.map((r) => `${en(r.sellerName)}\t${r.route}\t${r.shipmentCount}`)].join("\n");
@@ -1570,7 +1584,6 @@
 
       // Canonical seller name -> accepted Arabic/English spellings.
       const SELLER_ALIASES = {
-        "LC Waikiki": ["LC Waikiki", "LC", "LCW", "LC Waiki", "ال سي", "ال سي وايكيكي"],
         "El sajed store": ["El sajed store", "El saged store", "الساجد"],
         "Bebo toys": ["Bebo toys", "Bebo", "بيبو"],
         "Pepo Toys": ["Pepo Toys", "Pepo"],
@@ -2085,7 +2098,7 @@
         });
         map.forEach((act, key) => {
           if (!seen.has(key) && Number(act.actual || 0) > 0) {
-            const routeOrig = routeOverrides[key] ? normalizeRoute(routeOverrides[key]) : (key === "lc waikiki" ? "EG-Primary-VDO-PUS First October" : DEFAULT_EXTRA_ROUTE);
+            const routeOrig = routeOverrides[key] ? normalizeRoute(routeOverrides[key]) : (knownRoutes()[key] || (key === "lc waikiki" ? "EG-Primary-VDO-PUS First October" : DEFAULT_EXTRA_ROUTE));
             const rk = rowKey(act.sellerName, routeOrig);
             dash1Rows.push({
               date: dateVal,
