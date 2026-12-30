@@ -4774,6 +4774,8 @@
   body.tx-on main.container{padding-top:0;padding-bottom:0;padding-right:0;max-width:none;min-width:0}
   body.tx-on main.container>*:not(#txFrame){display:none!important}
   [data-theme="dark"] #txFrame{filter:invert(.92) hue-rotate(180deg)}
+  .tx-badge{margin-inline-start:auto;min-width:22px;padding:1px 7px;border-radius:12px;background:#dc2626;color:#fff;font-size:12px;text-align:center}
+  .tx-badge[hidden]{display:none}
   #txFrame{display:none;width:100%;height:100vh;border:0;background:#fafafa}
   body.tx-on #txFrame{display:block}
   .tx-btn{display:block;width:100%;text-align:start;min-height:0;padding:6px 14px;margin:1px 0;border:1px solid transparent;border-radius:10px;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}
@@ -11006,6 +11008,16 @@ document.addEventListener('click',e=>{
   const paint = (s) => s.replace(/#ea580c|#f96d1c|#c2410c/gi, "#b9410c").replace(/#fff7ed|#fff3eb|#fff1e8/gi, "#fff0e6");
   const look = "<style>:root{--ac:#b9410c!important;--teal:#b9410c!important;--acb:#fff0e6!important;--bg:#f3f5f9!important;--panel:#fff!important;--ink:#17243a!important;--mute:#52617a!important;--line:#d7dfea!important}body{background:#f3f5f9!important;color:#17243a;font-family:Inter,Cairo,system-ui,'Segoe UI',Arial,sans-serif!important}table thead th{background:#26374f!important;color:#fff!important}</style>";
   let frame = null, ready = null;
+  // the Alarms counter lives in the Transportation tool's own (hidden) menu: copy it onto ours
+  function mirrorBadge() {
+    const from = frame.contentDocument.getElementById("alarmBadge");
+    const to = [...list.querySelectorAll(".tx-btn")].find((b) => b.firstChild.textContent.trim() === "Alarms");
+    if (!from || !to) return;
+    const badge = document.createElement("b"); badge.className = "tx-badge"; to.append(badge);
+    const copy = () => { badge.hidden = from.hidden; badge.textContent = from.textContent; };
+    new frame.contentWindow.MutationObserver(copy).observe(from, { attributes: true, childList: true, characterData: true, subtree: true });
+    copy();
+  }
   function load() {
     if (ready) return ready;
     frame = document.createElement("iframe"); frame.id = "txFrame"; frame.title = "Transportation Tool";
@@ -11015,7 +11027,7 @@ document.addEventListener('click',e=>{
       d.open(); const page = paint(src), at = page.lastIndexOf("</body>"); d.write(page.slice(0, at) + look + page.slice(at)); d.close();
       const wait = () => frame.contentDocument.readyState === "complete" ? setTimeout(done, 50) : setTimeout(wait, 50);
       wait();
-    });
+    }).then(mirrorBadge);
     return ready;
   }
   const subs = {};
