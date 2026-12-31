@@ -9736,7 +9736,20 @@ function applyPusStationMappings(nodeRows, stations){
 }
 /* PUS node codes from sheet "PUS 13": [code, station, PUS hub]. Old codes stay; a listed code moves to this hub. */
 [["GPA","EG-Own-Gesr Al Suez-Station","EG-Primary-VDO-PUS Partner Nozha"],["GMA","EG-3PL-Turbo-Imbaba-Station","EG-Primary-VDO-PUS First Mohandseen"],["GMB","EG-Own-Mohandesein-Station","EG-Primary-VDO-PUS First Mohandseen"],["GMC","EG-Own - Shoubra -Station","EG-Primary-VDO-PUS First Mohandseen"],["GFA","EG-3PL-Turbo-Haram-Station","EG-Primary-VDO-PUS Oscar Faisal"],["GFB","EG-Own-Faisal-Station","EG-Primary-VDO-PUS Oscar Faisal"],["GCA","EG-3PL-Turbo-HadayekAlAhram-Station","EG-Primary-VDO-PUS First October"],["GCB","EG-Own-6th October-Station","EG-Primary-VDO-PUS First October"],["GDA","EG-Own-Downtown-Station","EG-Primary-VDO-PUS First Abdelaziz"],["GOB","EG-3PL-Turbo-1st Settlement-Station","EG-Primary Al Rehab"],["GOC","EG-3PL-Turbo-3rd Settlement-Station","EG-Primary Al Rehab"],["FBF","EG-3PL-Turbo-Beni Suef-station","EG-Primary-Al Fayoum"],["FBH","EG-3PL-PUDO-Bani Souief-Station","EG-Primary-Al Fayoum"],["FFB","EG-3PL-Oscar-Fayoum-Station","EG-Primary-Al Fayoum"],["FFF","EG-3PL-PUDO-Fayoum-Station","EG-Primary-Al Fayoum"],["UBT","EG-3PL-Turbo-El-Fayoum-station","EG-Primary-Al Fayoum"],["YBO","EG-3PL-Oscar-Fayoum-Station","EG-Primary-Al Fayoum"],["YAI","EG-3PL-Asia -Buni Suef- Station","EG-Primary-Al Fayoum"],["YFX","EG-3PL-Axis-Bani Souaif-Station","EG-Primary-Al Fayoum"],["YCX","EG-3PL-Axis-Fayoum-Station","EG-Primary-Al Fayoum"],["YEF","EG-3PL-Fawry Plus-Acadia Mall-Station","EG-Primary-Al Fayoum"],["YBF","EG-3PL-Fawry Plus-Al Fayoum-Station","EG-Primary-Al Fayoum"],["YJA","EG-3PL-Fawry Plus-ElWasta-Bani Swif-Station","EG-Primary-Al Fayoum"],["YFF","EG-3PL-FawryPlus-BaniSouaif-Station","EG-Primary-Al Fayoum"],["YHF","EG-3PL-Fawry Plus-New Beni Souif-station","EG-Primary-Al Fayoum"],["Z60","EG-3PL-PUDO-Bani Souief-Station","EG-Primary-Al Fayoum"],["YAU","EG-3PL-PUDO-Fayoum-Station","EG-Primary-Al Fayoum"],["YAF","EG-3PL-FawryPlus-Fayoum-Station","EG-Primary-Al Fayoum"],["UAT","EG-3PL-Turbo-Beni Suef-station","EG-Primary-Al Fayoum"],["BAM","EG-3PL-FCF Mosaam-Benha-station","EG-Primary-El Sadat"],["BAT","EG-3PL-Turbo-Sadat-City-station","EG-Primary-El Sadat"],["BBM","EG-3PL-FCF Mosaam-Benha3-station","EG-Primary-El Sadat"],["BFZ","EG-3PL-Axis-Benha-Station","EG-Primary-El Sadat"],["YIF","EG-3PL-Fawry Sadat City-Station","EG-Primary-El Sadat"],["BCM","EG-3PL-FCF Mosaam-Benha2-station","EG-Primary-El Sadat"],["ESA","EG-3PL-FCF Mosaam-Shebeen Kom 1-station","EG-Primary-Qalioubia-Shibien"],["ESB","EG-3PL-FCF Mosaam-Shebeen Kom 2-station","EG-Primary-Qalioubia-Shibien"],["ESC","EG-3PL-FCF Mosaam-El Qanater-station","EG-Primary-Qalioubia-Shibien"],["FBA","EG-3PL-Asia -Buni Suef- Station","EG-Primary-Al Fayoum"]].forEach(([c,n,r]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:'cairo'}));
+/* Added PUS codes: [new code, station, PUS line, region, older code to copy linehaul/type from] */
+const ADDED_PUS_NC = [
+  ['BSA','EG-3PL-Turbo-Sadat-City-station','EG-Primary-El Sadat','cairo','BAT'],
+  ['BBC','EG-3PL-FCF Mosaam-Benha2-station','EG-Primary-El Sadat','cairo','BCM'],
+  ['BBA','EG-3PL-FCF Mosaam-Benha-station','EG-Primary-El Sadat','cairo','BAM'],
+  ['GOA','EG-3PL-Pyramids- Belbes -Station','EG-Primary El Obour','cairo','XAT'],
+  ['RHA','EG-3PL-HM-Hurghada-Station','Hurghada','qena_luxor','YGB']
+];
+ADDED_PUS_NC.forEach(([c,n,r,region]) => PUS_STATION_MAPPINGS.push({c:c, n:n, r:r, region:region}));
 applyPusStationMappings(PUS_STATIC_NC, PUS_STATIONS);
+ADDED_PUS_NC.forEach(([c,,,,from]) => {
+  const row = PUS_STATIC_NC.find(x => x.c === c), old = PUS_STATIC_NC.find(x => x.c === from);
+  if(row && old){ row.l = old.l || ''; row.t = c === 'GOA' ? 'PUS' : (old.t || ''); }
+});
 /* END supplemental PUS mappings */
 
 /* Added LM node codes: [new code, existing station name]. Old codes stay; a code listed here moves to this station.
@@ -9750,7 +9763,8 @@ const ADDED_LM_NC = [
   ['YAA','EG-Assiut-Fleet'],
   ['AQA','EG-Qalyubia-Fleet'],['QBS','EG-Qalyubia-Fleet-Station'],
   ['DDA','EG-Dakahlia-Fleet'],['DDB','EG-Dakahlia-Fleet-Station'],
-  ['AAA','EG-Alexandria-Fleet'],['ACS','EG-Alexandria-Fleet-Station']
+  ['AAA','EG-Alexandria-Fleet'],['ACS','EG-Alexandria-Fleet-Station'],
+  ['AQB','EG-Qalyubia-Fleet-Station']
 ];
 /* the older code of each station, used as the template */
 const LM_BASE_NC = {'Sharqia':['SAO','SBS'],'Maadi':['MAO','MBS'],'Nasr City':['NAO','NBS'],'Mohandessin':['HAO','HBS'],'October':['OAO','OBS'],'Assiut':['YAO','YBS'],'Qalyubia':['QAO','QBS'],'Dakahlia':['DAO','DBS'],'Alexandria':['AAO','ACS']};
@@ -9777,6 +9791,7 @@ PUS_STATIC_NC.forEach(r => {
   if(k && !ncByCode.has(k)) ncByCode.set(k, r);
 });
 
+if(!ncByCode.has('DDC')) ncByCode.set('DDC', {c:'DDC', n:'EG-3PL-Pyramids- Sinblawen -Station', c2:'DDC', l:'L4- S', r:'EG-Primary-Sharqia Extra', t:'PUS'});
 function extractNodeCodeFromTracking(tn){
   const s = String(tn||'').trim().toUpperCase();
   if(!s) return '';
@@ -10057,6 +10072,11 @@ function buildPusDashRows(inRows){
 }
 
 async function exportInMuExcel(inRows, hubOf, fileName, outRows){
+// same order as the dashboard, so each hub (and each MU) is one block of rows
+const hubKey = r => r.exportHub || r.nodeName || r.lmHub || r.nodeCode || '-';
+const muKey = r => downloadMuKey(r) || '(blank)';
+const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+inRows = inRows.slice().sort((a, b) => cmp(hubKey(a), hubKey(b)) || cmp(muKey(a), muKey(b)));
   // outRows === null: no 'Out of MU' tab at all (PUS downloads)
   const skipOut = outRows === null;
   outRows = outRows || [];
@@ -10085,14 +10105,24 @@ async function exportInMuExcel(inRows, hubOf, fileName, outRows){
   wsIn.addRow(['TR', 'hub', 'MU']);
   inData.forEach(row => wsIn.addRow(row));
   wsIn.getRow(1).eachCell({includeEmpty:false}, (c, n) => { if(n <= 3){ c.font = {bold:true}; c.fill = HDR_FILL; c.border = BX; c.alignment = {horizontal:'center'}; } });
-  dash.forEach((d, i) => {
+  let curHub = '';
+dash.forEach((d, i) => {
     const rowNo = i + 1;
     const cA = wsIn.getCell(rowNo, 5), cB = wsIn.getCell(rowNo, 6), cC = wsIn.getCell(rowNo, 7);
     cA.value = d.a; cB.value = d.b; cC.value = d.c;
+if(d.t === 'hub') curHub = d.a;
+if(d.t !== 'hdr' && d.c > 0){
+  const hit = k => d.t === 'total' || (hubKey(inRows[k]) === curHub && (d.t === 'hub' || muKey(inRows[k]) === d.b));
+  const first = inRows.findIndex((_, k) => hit(k));
+  if(first >= 0){
+    cC.value = {formula:`HYPERLINK("#'In'!A${first + 2}:C${first + 1 + d.c}",${d.c})`, result:d.c};
+    cC.font = {color:{argb:'FF0563C1'}, underline:true};
+  }
+}
     [cA, cB, cC].forEach(c => { c.border = BX; });
     cC.alignment = {horizontal:'center'};
     if(d.t === 'hdr' || d.t === 'total'){
-      [cA, cB, cC].forEach(c => { c.font = {bold:true}; c.fill = HDR_FILL; });
+      [cA, cB, cC].forEach(c => { c.font = c === cC && d.t === 'total' ? {bold:true, underline:true, color:{argb:'FF0563C1'}} : {bold:true}; c.fill = HDR_FILL; });
       if(d.t === 'hdr') [cA, cB, cC].forEach(c => { c.alignment = {horizontal:'center'}; });
     }
   });
@@ -10174,11 +10204,11 @@ function renderPusAndDataCore(){
         const ncs = [...new Set(fixedNcs.concat(rows.concat(getPusOutRows(idx)).map(r => r.nodeCode)).filter(Boolean))].join(', ');
         return `<tr>
           <td><b>${esc(st.label)}</b></td>
-          <td style="color:#2f6b45"><b>${rows.length}</b></td>
-          <td style="color:#b4531f"><b>${outN}</b></td>
-          <td><b>${rows.length + outN}</b></td>
-          <td>${ds}</td>
-          <td>${je}</td>
+          <td style="color:#2f6b45"><b>${trkNum(`pus|${idx}|in`, rows.length)}</b></td>
+          <td style="color:#b4531f"><b>${trkNum(`pus|${idx}|out`, outN)}</b></td>
+          <td><b>${trkNum(`pus|${idx}|all`, rows.length + outN)}</b></td>
+          <td>${trkNum(`pus|${idx}|ds`, ds)}</td>
+          <td>${trkNum(`pus|${idx}|je`, je)}</td>
           <td style="font-family:monospace;font-size:11.5px">${esc(ncs || '-')}</td>
           <td><button type="button" class="p" onclick="downloadPusStationExcel(${idx})" style="padding:4px 10px;font-size:12px">Download sheet</button></td>
         </tr>`;
@@ -10231,6 +10261,9 @@ ADDED_LM_NC.forEach(([c, station]) => {
   const hub = LM_HUBS.find(h => h.codes.some(x => x.rep === station));
   if(hub && !hub.codes.some(x => x.c === c)) hub.codes.push({c:c, k:station.endsWith('-Station') ? 'Fleet Station' : 'Fleet', rep:station});
 });
+const DDC_STATION = 'EG-3PL-Pyramids- Sinblawen -Station';
+if(!PUS_STATIC_NC.some(r => r.c === 'DDC')) PUS_STATIC_NC.push({c:'DDC', n:DDC_STATION, c2:'DDC', l:'L4- S', r:'EG-Primary-Sharqia Extra', t:'PUS'});
+LM_HUBS.find(h => h.label === 'EG-Sharqia-Fleet').codes.push({c:'DDC', k:'Station', rep:DDC_STATION});
 const LM_CODE_MAP = new Map();
 LM_HUBS.forEach((h, i) => h.codes.forEach(c => LM_CODE_MAP.set(c.c, {i:i, k:c.k, rep:c.rep})));
 
@@ -10247,6 +10280,38 @@ function getLmDownloadPendingRows(i){
   return getOwnedDownloadRows('lm_' + i, true);
 }
 
+/* ---- click any count to see its tracking numbers ---- */
+const trkNum = (key, n) => `<span data-trk="${key}" title="اضغط لعرض التراكات" style="cursor:pointer;text-decoration:underline">${n}</span>`;
+function trkRows(key){
+  const [kind, i, mode, code] = key.split('|');
+  if(kind === 'log'){ const e = LM_LOG.find(x => x.i === +i); return {name: e ? e.g : '', rows: (e && e.t) || []}; }
+  const lm = kind === 'lm';
+  const inR = () => lm ? getLmRows(+i, true) : getPusMatchedInMuRows(+i);
+  const outR = () => lm ? getLmRows(+i, false) : getPusOutRows(+i);
+  let rows = mode === 'out' ? outR() : mode === 'all' ? inR().concat(outR()) : inR();
+  if(mode === 'ds') rows = rows.filter(r => r.jeds === 'DS');
+  if(mode === 'je') rows = rows.filter(r => r.jeds === 'JE');
+  if(code) rows = rows.filter(r => r.nodeCode === code);
+  return {name: (lm ? LM_HUBS[+i] : PUS_STATIONS[+i]).label, rows: rows.map(r => r.tracking)};
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-trk]');
+  if(!t) return;
+  e.preventDefault(); e.stopPropagation(); // the card under the number must not download or toggle
+  const {name, rows} = trkRows(t.dataset.trk);
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center';
+  box.innerHTML = `<div style="background:var(--panel,#fff);color:var(--ink,#111);width:min(520px,92vw);border-radius:12px;padding:16px">
+    <b>${esc(name)} — ${rows.length}</b>
+    <textarea readonly style="width:100%;height:55vh;margin:10px 0;font-family:monospace;box-sizing:border-box">${esc(rows.join('\n'))}</textarea>
+    <button type="button" class="p" data-a="copy">Copy</button> <button type="button" data-a="close">Close</button></div>`;
+  box.onclick = ev => {
+    if(ev.target === box || ev.target.dataset.a === 'close') box.remove();
+    else if(ev.target.dataset.a === 'copy'){ const a = box.querySelector('textarea'); a.select(); document.execCommand('copy'); ev.target.textContent = 'Copied ✓'; }
+  };
+  document.body.appendChild(box);
+}, true);
+
 async function downloadLmHubExcel(i){
   const h = LM_HUBS[i];
   if(!h) return;
@@ -10255,7 +10320,7 @@ async function downloadLmHubExcel(i){
   const parts = {};
   pendingRows.forEach(r => { const rep = (LM_CODE_MAP.get(r.nodeCode) || {}).rep || h.label; parts[rep] = (parts[rep] || 0) + 1; });
   LM_LOG = LM_LOG.filter(x => x.i !== i);
-  if(pendingRows.length) LM_LOG.push({i:i, g:h.label, n:pendingRows.length, parts:parts});
+  if(pendingRows.length) LM_LOG.push({i:i, g:h.label, n:pendingRows.length, parts:parts, t:pendingRows.map(r => r.tracking)});
   saveLm();
   renderPusAndData();
   const safeName = h.label.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || ('LM_' + (i+1));
@@ -10271,18 +10336,18 @@ function renderLm(){
       const rows = getLmRows(i, true), outRows = getLmRows(i, false);
       const dsCnt = rows.filter(r => r.jeds === 'DS').length;
       const jeCnt = rows.filter(r => r.jeds === 'JE').length;
-      const codeChips = h.codes.map(c => `<span>${esc(c.k)} <b style="font-family:monospace">${esc(c.c)}</b>: <b>${rows.filter(r => r.nodeCode === c.c).length}</b></span>`).join('');
+      const codeChips = h.codes.map(c => `<span>${esc(c.k)} <b style="font-family:monospace">${esc(c.c)}</b>: <b>${trkNum(`lm|${i}|in|${c.c}`, rows.filter(r => r.nodeCode === c.c).length)}</b></span>`).join('');
       return `
         <button type="button" onclick="downloadLmHubExcel(${i})" style="text-align:center;padding:12px 14px;border-radius:10px;border:1.5px solid ${lit?'#4c7a5c':'#c86d3b'};background:${lit?'#e2ede5':'var(--panel)'};color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px">
           <strong style="font-size:13px;text-align:center">${esc(h.label)}</strong>
           <span class="c ${lit?'go':''}">${lit?'✓ Lit green':'Download export'}</span>
           <div style="font-size:13px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;width:100%">
-            <span style="color:#2f6b45">In MU: <b>${rows.length}</b></span>
-            <span style="color:#b4531f">Out of MU: <b>${outRows.length}</b></span>
-            <span>Total: <b>${rows.length + outRows.length}</b></span>
+            <span style="color:#2f6b45">In MU: <b>${trkNum(`lm|${i}|in`, rows.length)}</b></span>
+            <span style="color:#b4531f">Out of MU: <b>${trkNum(`lm|${i}|out`, outRows.length)}</b></span>
+            <span>Total: <b>${trkNum(`lm|${i}|all`, rows.length + outRows.length)}</b></span>
           </div>
           <div style="font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%">
-            <span>In MU → DS: ${dsCnt} | JE: ${jeCnt}</span>
+            <span>In MU → DS: ${trkNum(`lm|${i}|ds`, dsCnt)} | JE: ${trkNum(`lm|${i}|je`, jeCnt)}</span>
           </div>
           <div style="font-size:12px;color:var(--mute);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:100%">${codeChips}</div>
         </button>`;
@@ -10298,13 +10363,13 @@ function renderLm(){
       const body = LM_HUBS.map((h, i) => {
         const rows = getLmRows(i, true), outN = getLmRows(i, false).length;
         const ds = rows.filter(r => r.jeds === 'DS').length, je = rows.filter(r => r.jeds === 'JE').length;
-        const codes = h.codes.map(c => `${esc(c.k)} ${esc(c.c)}: <b>${rows.filter(r => r.nodeCode === c.c).length}</b>`).join(' | ');
+        const codes = h.codes.map(c => `${esc(c.k)} ${esc(c.c)}: <b>${trkNum(`lm|${i}|in|${c.c}`, rows.filter(r => r.nodeCode === c.c).length)}</b>`).join(' | ');
         return `<tr>
           <td><b>${esc(h.label)}</b></td>
-          <td style="color:#2f6b45"><b>${rows.length}</b></td>
-          <td style="color:#b4531f"><b>${outN}</b></td>
-          <td><b>${rows.length + outN}</b></td>
-          <td>${ds}</td><td>${je}</td>
+          <td style="color:#2f6b45"><b>${trkNum(`lm|${i}|in`, rows.length)}</b></td>
+          <td style="color:#b4531f"><b>${trkNum(`lm|${i}|out`, outN)}</b></td>
+          <td><b>${trkNum(`lm|${i}|all`, rows.length + outN)}</b></td>
+          <td>${trkNum(`lm|${i}|ds`, ds)}</td><td>${trkNum(`lm|${i}|je`, je)}</td>
           <td style="font-size:12px">${codes}</td>
           <td><button type="button" class="p" onclick="downloadLmHubExcel(${i})" style="padding:4px 10px;font-size:12px">Download sheet</button></td>
         </tr>`;
@@ -10586,7 +10651,7 @@ function renderDashboard(){
     const e = LM_LOG.find(x => x.i === i);
     const done = !!LM_DL_DONE['lm_' + i];
     
-    const stTxt = done ? (e && e.n > 0 ? '✓ ' + e.n + ' PKG' : '✓ Done') : 'Pending';
+    const stTxt = done ? (e && e.n > 0 ? '✓ ' + (e.t ? trkNum('log|' + i, e.n) : e.n) + ' PKG' : '✓ Done') : 'Pending';
     return `<div class="dbox${done?' done':''}" onclick="dashToggleItem('lm',${i})" title="${esc(h.label)} — click to toggle manually"><span class="nm">${esc(h.label)}</span><span class="st">${stTxt}</span></div>`;
   }).join('');
   const pusBoxes = {cairo:[], qena_luxor:[]};
@@ -10605,7 +10670,7 @@ function renderDashboard(){
   $('dashBadge').className = 'c' + (doneTotal === total ? ' go' : '');
   const tot = LM_LOG.reduce((a, x) => a + x.n, 0);
   $('dbar').innerHTML = `<div><span class="bl">Total Dispatched</span><span class="bn">${tot}</span></div><i class="c">${LM_LOG.length} hub${LM_LOG.length===1?'':'s'}</i>
-    <details ${LM_BOPEN?'open':''} ontoggle="LM_BOPEN=this.open"><summary>Dispatched list</summary><ul>${LM_LOG.map((x, i) => `<li><span>${esc(x.g)}</span><span class="n">${x.n} <button class="x" onclick="lmDel(${i})" title="Remove">✕</button></span></li>`).join('') || '<li><span>Nothing dispatched yet</span></li>'}</ul></details>
+    <details ${LM_BOPEN?'open':''} ontoggle="LM_BOPEN=this.open"><summary>Dispatched list</summary><ul>${LM_LOG.map((x, i) => `<li><span>${esc(x.g)}</span><span class="n">${x.t ? trkNum('log|' + x.i, x.n) : x.n} <button class="x" onclick="lmDel(${i})" title="Remove">✕</button></span></li>`).join('') || '<li><span>Nothing dispatched yet</span></li>'}</ul></details>
     <button class="p" onclick="lmReport()" ${LM_LOG.length?'':'disabled'}>Download dispatch report</button>
     <button class="dres${LM_CONF?' conf':''}" onclick="lmResetTotal()">${LM_CONF?'Click again to confirm':'Reset dispatch total'}</button>`;
 }
@@ -10937,10 +11002,10 @@ window.lpFeed=(wb,name)=>{
       N.forEach(r=>{if(T(r[1]))hubs[T(r[1]).toLowerCase()]=hubs[T(r[1]).toLowerCase()]||T(r[2])});
       N.forEach(r=>{[[byCode,r[0],r[1]],[byCity,r[5],r[7]]].forEach(([m,k,lm])=>{const h=hubs[T(lm).toLowerCase()];if(T(k)&&h)m[T(k).toLowerCase()]=h})})}
     // added node codes (old ones stay). Set last, so a code listed here moves to this hub.
-    const ADDED={'Sharqiya':['DSB','DSA'],'Maadi':['IMA','IMB'],'Nasr City':['INA','INB'],'Mohandssin':['OMA','OMB'],'October':['OOA','OOB'],'Assuit':['YAA'],'Qalioubia':['AQA','QBS'],'Daqhlia':['DDA','DDB'],'Alexandria':['AAA','ACS']};
+    const ADDED={'Sharqiya':['DSB','DSA','DDC'],'Maadi':['IMA','IMB'],'Nasr City':['INA','INB'],'Mohandssin':['OMA','OMB'],'October':['OOA','OOB'],'Assuit':['YAA'],'Qalioubia':['AQA','QBS','AQB'],'Daqhlia':['DDA','DDB'],'Alexandria':['AAA','ACS']};
     for(const g in ADDED)ADDED[g].forEach(k=>byCode[k.toLowerCase()]=g);
     // PUS node codes (sheet "PUS 13") count under PUS
-    ["GPA","GMA","GMB","GMC","GFA","GFB","GCA","GCB","GDA","GOB","GOC","FBF","FBH","FFB","FFF","UBT","YBO","YAI","YFX","YCX","YEF","YBF","YJA","YFF","YHF","Z60","YAU","YAF","UAT","BAM","BAT","BBM","BFZ","YIF","BCM","ESA","ESB","ESC","FBA"].forEach(k=>byCode[k.toLowerCase()]='PUS');
+    ["GPA","GMA","GMB","GMC","GFA","GFB","GCA","GCB","GDA","GOB","GOC","FBF","FBH","FFB","FFF","UBT","YBO","YAI","YFX","YCX","YEF","YBF","YJA","YFF","YHF","Z60","YAU","YAF","UAT","BAM","BAT","BBM","BFZ","YIF","BCM","ESA","ESB","ESC","FBA","BSA","BBC","BBA","GOA","RHA"].forEach(k=>byCode[k.toLowerCase()]='PUS');
     for(const nm of wb.SheetNames.slice().sort((a,b)=>(b==='Data')-(a==='Data'))){
       const A=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:'',raw:true});
       const H=(A[0]||[]).map(x=>T(x).toLowerCase()),c=n=>H.indexOf(n);
