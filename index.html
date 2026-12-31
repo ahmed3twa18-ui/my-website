@@ -9604,12 +9604,7 @@ function applyPusStationMappings(nodeRows, stations){
     }
   });
 }
-/* Node codes from sheet "NEW COOD 2": new Qena & Luxor stations */
-[["EG-3PL-Fawry Plus-Manfalout-Station",["YAD","YWF"]],["EG-3PL-Bernasos-Asyut-Station",["YAE"]],["EG-3PL-Bernasos-New Asyut-Station",["YBE"]],["EG-3PL-Fawry Plus-New Asyut-Station",["YBW"]],["EG-3PL-Fawry Plus-Abu Tig-Station",["YCR"]],["EG-3PL-Fawry Plus-Minya-Station",["YJF"]],["EG-3PL-Fawry Plus-Bani Mazar-Station",["YLF","YMA"]],["EG-3PL-Fawry Plus-Esna-Station",["YMR","YQL"]],["EG-3PL-Hours-El Nasr ST-Station",["YNH"]],["EG-3PL-Fawry Plus-Al-Mahta Square-Station",["YOR","YQN"]],["EG-3PL-Fawry Plus-Qena-Station",["YPR","YQE"]],["EG-3PL-Fawry Plus-Farshoot-Qena-Station",["YQG"]],["EG-3PL-Fawry Plus-Dishna-Station",["YQJ","YTR"]],["EG-3PL-Fawry Plus-Matay-Station",["YRF"]],["EG-3PL-Fawry Plus-Gomhoria-Station",["YVF"]],["EG-3PL-Fawry Plus-Qusiya-Station",["YZF"]]].forEach(([n,codes]) => codes.forEach(c => PUS_STATION_MAPPINGS.push({c:c, n:n, r:n, region:'qena_luxor'})));
 applyPusStationMappings(PUS_STATIC_NC, PUS_STATIONS);
-/* second node code of stations that already had one: [new, old]. The old code stays. */
-const SECOND_CODES = [["DSB","SBS"],["ESA","GAB"],["ESB","GAC"],["ESC","GAA"],["FBA","YAI"],["FBF","UAT"],["FBH","Z60"],["FFB","YBO"],["FFF","YAU"],["GCA","TAT"],["GCB","TYI"],["GDA","TYT"],["GFA","FBT"],["GFB","90L"],["GMA","EAT"],["GMB","CTW"],["GMC","OSS"],["GOA","SAY"],["GOB","RAT"],["GOC","RCT"],["GPA","OUT"],["IMA","MAO"],["IMB","MBS"],["INA","NAO"],["INB","NBS"],["OMA","HAO"],["OMB","HBS"],["OOA","OAO"],["OOB","OBS"],["RHA","YGB"],["YAA","YAO"],["YAN","YDX"],["YLA","XLB"],["YML","YZX"],["YMM","YYB"],["YMO","YAT"],["YQA","LBB"],["YQB","YAM"],["YQM","YNR"],["YSA","YCT"],["YSB","LSB"],["YSG","YAH"],["YSH","YCH"],["YWA","LAB"]];
-SECOND_CODES.forEach(([c, old]) => { const row = PUS_STATIC_NC.find(r => r.c === old); if(row) PUS_STATIC_NC.push(Object.assign({}, row, {c:c})); });
 /* END supplemental PUS mappings */
 
 let PUS_EXP_ROWS = [];
@@ -10075,7 +10070,6 @@ const LM_HUBS = [
   {label:'EG-Senbellawein-Station', codes:[{c:'DAY',k:'Station',rep:'EG-Dakahlia-Senbellawein-Station'}]},
   {label:'EG-Bilbeis-Station', codes:[{c:'SAY',k:'Station',rep:'EG-Sharqia-Bilbeis-Station'}]}
 ];
-SECOND_CODES.forEach(([c, old]) => LM_HUBS.forEach(h => { const o = h.codes.find(x => x.c === old); if(o) h.codes.push({c:c, k:o.k, rep:o.rep}); }));
 const LM_CODE_MAP = new Map();
 LM_HUBS.forEach((h, i) => h.codes.forEach(c => LM_CODE_MAP.set(c.c, {i:i, k:c.k, rep:c.rep})));
 
@@ -10781,6 +10775,9 @@ window.lpFeed=(wb,name)=>{
     if(NS){const N=XLSX.utils.sheet_to_json(NS,{header:1,defval:''}).slice(1),hubs={};
       N.forEach(r=>{if(T(r[1]))hubs[T(r[1]).toLowerCase()]=hubs[T(r[1]).toLowerCase()]||T(r[2])});
       N.forEach(r=>{[[byCode,r[0],r[1]],[byCity,r[5],r[7]]].forEach(([m,k,lm])=>{const h=hubs[T(lm).toLowerCase()];if(T(k)&&h)m[T(k).toLowerCase()]=h})})}
+    // added node codes (old ones stay). Set last, so a code listed here moves to this hub.
+    const ADDED={'Sharqiya':['DSB','DSA'],'Maadi':['IMA','IMB'],'Nasr City':['INA','INB'],'Mohandssin':['OMA','OMB'],'October':['OOA','OOB'],'Assuit':['YAA'],'Qalioubia':['AQA','QBS'],'Daqhlia':['DDA','DDB'],'Alexandria':['AAA','ACS']};
+    for(const g in ADDED)ADDED[g].forEach(k=>byCode[k.toLowerCase()]=g);
     for(const nm of wb.SheetNames.slice().sort((a,b)=>(b==='Data')-(a==='Data'))){
       const A=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,defval:'',raw:true});
       const H=(A[0]||[]).map(x=>T(x).toLowerCase()),c=n=>H.indexOf(n);
@@ -10999,59 +10996,6 @@ document.addEventListener('click',e=>{
 },true);
 </~script>
 <style>.side{display:none!important}.app{display:block!important}</style>
-<style>
-#pusPickBar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:8px 0 12px}
-#pusPickBar[hidden],#pusPickBar [hidden]{display:none}
-#pusPickBar button{padding:8px 14px;border-radius:10px;border:1.5px solid var(--ac);background:var(--panel);color:var(--ink);font-weight:700;cursor:pointer}
-#pusPickBar button.main{background:var(--ac);color:#fff}
-#pusPickBar button:disabled{opacity:.5;cursor:default}
-#pusGrid>button.picked{outline:3px solid var(--ac);outline-offset:1px;background:var(--acb)!important}
-#pusGrid>button.picked strong::before{content:"✓ "}
-</style>
-<script>
-/* Qena & Luxor only: pick several stations and download them in one file */
-(function(){
-  const grid = document.getElementById('pusGrid'); if(!grid) return;
-  const picked = new Set(); let on = false;
-  const bar = document.createElement('div'); bar.id = 'pusPickBar';
-  bar.innerHTML = '<button type="button" data-a="mode"></button><button type="button" data-a="all">Select all</button><button type="button" data-a="clear">Clear</button><button type="button" class="main" data-a="dl"></button><span role="status"></span>';
-  grid.before(bar);
-  const [mode, all, clear, dl, msg] = bar.children;
-  const idxOf = b => Number(((b.getAttribute('onclick') || '').match(/\((\d+)\)/) || [])[1]);
-  function paint(){
-    const qena = ACTIVE_PUS_REGION === 'qena_luxor';
-    if(!qena){ on = false; picked.clear(); }
-    bar.hidden = !qena;
-    mode.textContent = on ? 'Cancel selection' : 'Select several stations';
-    all.hidden = clear.hidden = dl.hidden = !on;
-    dl.textContent = 'Download selected (' + picked.size + ')';
-    dl.disabled = !picked.size;
-    [...grid.children].forEach(b => { const s = on && picked.has(idxOf(b)); b.classList.toggle('picked', s); if(on) b.setAttribute('aria-pressed', s); else b.removeAttribute('aria-pressed'); });
-  }
-  grid.addEventListener('click', e => {
-    const b = e.target.closest('#pusGrid > button'); if(!on || !b) return;
-    e.stopPropagation(); e.preventDefault();
-    const i = idxOf(b); picked.has(i) ? picked.delete(i) : picked.add(i);
-    msg.textContent = ''; paint();
-  }, true);
-  async function download(){
-    const ids = [...picked].sort((a, b) => a - b), before = ids.map(i => PUS_DL_DONE['pus_' + i]);
-    ids.forEach(i => { PUS_DL_DONE['pus_' + i] = true; });
-    const rows = ids.flatMap(i => getPusDownloadPendingRows(i));
-    if(!rows.length){ ids.forEach((i, k) => { PUS_DL_DONE['pus_' + i] = before[k]; }); msg.textContent = 'No pending In MU shipments for the selected stations.'; return; }
-    savePusDone(); syncPusLightsToIframe();
-    await exportInMuExcel(rows, r => r.hubValue || r.routeName || r.nodeName || r.nodeCode, 'PUS_Qena_Luxor_' + ids.length + '_stations_' + new Date().toISOString().slice(0,10) + '.xlsx', null);
-    msg.textContent = rows.length + ' shipments downloaded from ' + ids.length + ' stations.';
-    picked.clear(); renderPusAndData();
-  }
-  mode.onclick = () => { on = !on; picked.clear(); msg.textContent = ''; paint(); };
-  all.onclick = () => { getFilteredPusIndices('qena_luxor').forEach(i => picked.add(i)); paint(); };
-  clear.onclick = () => { picked.clear(); msg.textContent = ''; paint(); };
-  dl.onclick = download;
-  new MutationObserver(paint).observe(grid, {childList:true});
-  paint();
-})();
-</~script>
 </body>
 </html>
 </script>
