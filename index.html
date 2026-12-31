@@ -676,6 +676,9 @@
           <div class="key-field" style="margin-top:12px">
             <input type="password" id="ocrKeyInput" placeholder="OCR.space API key (اختياري)" autocomplete="off" data-lpignore="true" />
           </div>
+          <div class="key-field" style="margin-top:12px">
+            <input type="password" id="openaiKeyInput" placeholder="OpenRouter API key - sk-or-... (احتياطي مجاني)" autocomplete="off" data-lpignore="true" />
+          </div>
         </div>
         <div class="card">
           <div class="card-head">
@@ -1224,14 +1227,47 @@
         }
       }
 
+      // automatic switch: main Gemini -> Gemini lite -> free OpenRouter model, for images and text
+      const OPENAI_MODEL = "openrouter/free"; // free router: picks a free model that can read images
+      const OPENAI_KEY = "shipment_extractor_openrouter_key_v1";
+      const openaiInput = $("openaiKeyInput");
+      if (openaiInput) {
+        openaiInput.value = localStorage.getItem(OPENAI_KEY) || "";
+        openaiInput.oninput = () => localStorage.setItem(OPENAI_KEY, openaiInput.value.trim());
+      }
+      const resting = {}; // a model whose daily quota ended is skipped for 30 minutes, so no time is wasted
+
       async function callGemini(parts) {
-        try {
-          return await callGeminiModel(MODEL, parts);
-        } catch (e) {
-          // images stay on the main model so reading accuracy does not change
-          if (!/per.?day/i.test(e?.message || "") || parts.some((x) => !x.text)) throw e;
-          return await callGeminiModel(FALLBACK_MODEL, parts);
+        const openaiKey = (openaiInput?.value || "").trim();
+        const chain = [MODEL, FALLBACK_MODEL].filter((m) => !(resting[m] > Date.now()));
+        let lastErr = new Error("Gemini daily quota ended. Add an OpenRouter key to continue.");
+        for (const model of chain) {
+          try {
+            return await callGeminiModel(model, parts);
+          } catch (e) {
+            lastErr = e;
+            if (/per.?day/i.test(e.message || "")) resting[model] = Date.now() + 30 * 60000;
+            else if (!/quota|rate.?limit|overloaded|high demand|unavailable|HTTP (429|5\d\d)/i.test(e.message || "")) break;
+            showNote("Gemini خلص أو مشغول… بينقل لوحده على الاحتياطي.");
+          }
         }
+        if (!openaiKey) throw lastErr;
+        showNote("شغال دلوقتي على الاحتياطي المجاني (OpenRouter)…");
+        return await callOpenAI(openaiKey, parts);
+      }
+
+      async function callOpenAI(key, parts) {
+        const content = parts.map((p) => p.text
+          ? { type: "text", text: p.text }
+          : { type: "image_url", image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}`, detail: "high" } });
+        const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model: OPENAI_MODEL, messages: [{ role: "user", content }] })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error("OpenRouter: " + (data?.error?.message || `HTTP ${res.status}`));
+        return parseJsonLoose(data?.choices?.[0]?.message?.content);
       }
 
       async function callGeminiModel(model, parts) {
@@ -1420,7 +1456,7 @@
       const ocrInput = $("ocrKeyInput");
       if (ocrInput) {
         ocrInput.value = localStorage.getItem(OCR_KEY) || "";
-        ocrInput.onchange = () => localStorage.setItem(OCR_KEY, ocrInput.value.trim());
+        ocrInput.oninput = () => localStorage.setItem(OCR_KEY, ocrInput.value.trim());
       }
       const getOcrKey = () => (ocrInput?.value || "").trim();
 
@@ -1614,6 +1650,12 @@
             activeJob.errors.push("المراجعة ماتمتش، راجع الصور المش واضحة بإيدك: " + (e?.message || e));
           }
         }
+        validIndices.forEach((i) => {
+          const rows = fmRowsByFile[i];
+          const total = Number(rows?.[0]?.imageTotal) || 0;
+          const sum = (rows || []).reduce((t, r) => t + (Number(r?.shipmentCount) || 0), 0);
+          if (total && total !== sum) activeJob.errors.push(`${fmFiles[i]?.name || i}: المجموع ${sum} مش مطابق للإجمالي ${total}.`);
+        });
         // second look: sellers that still have no line are searched for in the images again
         try {
           const isWh = (x) => /warehouse|vpu-own/i.test(String(x || ""));
