@@ -444,7 +444,7 @@
       <header class="header">
         <div class="header-main">
           <h1>Shipment Extractor &amp; Reconciler</h1>
-          <span class="badge model-badge">Model: gemini-3.8-flash • One image per request</span>
+          <span class="badge model-badge">Model: gemini-3.8-flash • Up to 10 images per request</span>
         </div>
         <label class="date-box"><span>Report date</span><input type="date" id="reportDate" /></label>
       </header>
@@ -673,6 +673,9 @@
             <button type="button" class="btn btn-danger" id="clearKeyBtn">Clear Key</button>
           </div>
           </form>
+          <div class="key-field" style="margin-top:12px">
+            <input type="password" id="ocrKeyInput" placeholder="OCR.space API key (اختياري)" autocomplete="off" data-lpignore="true" />
+          </div>
         </div>
         <div class="card">
           <div class="card-head">
@@ -711,7 +714,7 @@
       const STATE_KEY = "shipment_extractor_saved_state_v1";
       const MODEL = "gemini-3.8-flash";
       const FALLBACK_MODEL = "gemini-3.5-flash-lite"; // text only (translate / link), when the daily quota ends
-      const BATCH_SIZE = 1;
+      const BATCH_SIZE = 10; // all images go in one request to save the daily quota
       const MAX_DIM = 2000;
       const QUALITY = 0.95;
       const EXC_LABEL = { "إجازة": "On Leave", "مش جاهز": "Not Ready", "مرتجع": "Return", "تأجيل": "Postponed", "تسليم": "Delivery" };
@@ -1121,7 +1124,7 @@
           for (const file of validImgs) {
             parts.push({ inlineData: await readImageBase64(file) });
           }
-          const parsed = await callGeminiChecked(parts);
+          const parsed = await callGemini(parts);
           const lines = (Array.isArray(parsed) ? parsed : [])
             .map((r) => {
               const name = String(r?.sellerName ?? r?.seller ?? "").trim();
@@ -1163,7 +1166,7 @@
         }
       });
 
-      function readImageBase64(file) {
+      function readImageBase64(file, zoom = false) {
         return new Promise((resolve, reject) => {
           const url = safeCreateObjectUrl(file);
           if (!url) return reject(new Error("Invalid image file (not a Blob/File)"));
@@ -1172,7 +1175,7 @@
             URL.revokeObjectURL(url);
             // thin table strips have tiny text: enlarge them instead of only ever shrinking
             const side = Math.max(img.width || 1, img.height || 1);
-            const ratio = img.height < 400 ? Math.min(2, 3200 / side) : Math.min(1, MAX_DIM / side);
+            const ratio = zoom ? Math.min(3, 3200 / side) : img.height < 400 ? Math.min(3, 3200 / side) : side < 1600 ? Math.min(2.5, MAX_DIM / side) : Math.min(1, MAX_DIM / side);
             const canvas = document.createElement("canvas");
             canvas.width = Math.max(1, Math.round((img.width || 1) * ratio));
             canvas.height = Math.max(1, Math.round((img.height || 1) * ratio));
@@ -1209,15 +1212,6 @@
         if (x && typeof x === "object") return "{" + Object.keys(x).sort().map((k) => k + ":" + canon(x[k])).join(",") + "}";
         return String(x).trim().toLowerCase();
       };
-      async function callGeminiChecked(parts) {
-        const [a, b] = await Promise.all([callGemini(parts), callGemini(parts)]);
-        if (canon(a) === canon(b)) return a;
-        const c = await callGemini([...parts, { text: "Two readings of these images disagree.\nReading 1: " + JSON.stringify(a) + "\nReading 2: " + JSON.stringify(b) +
-          "\nRe-read every image row by row and check each name and number. Return ONLY the correct JSON in the same format." }]);
-        if (canon(c) !== canon(a) && canon(c) !== canon(b)) alert("تنبيه: الـ AI قرا الصورة 3 مرات وطلع 3 نتايج مختلفة. لازم تراجع أسامي وأعداد الصور دي بإيدك.");
-        return c;
-      }
-
       // free tier: 5 requests per minute, so calls wait for a free slot instead of failing
       let sentAt = [], freeTier = false; // slow down only after Google says this key is on the free tier
       async function geminiSlot() {
@@ -1421,6 +1415,73 @@
         if ($("fmTextView")) $("fmTextView").textContent = fmToTsv();
       }
 
+      // ===== OCR.space first pass: accepted only when every row parses and the sum matches the printed total =====
+      const OCR_KEY = "shipment_extractor_ocr_key_v1";
+      const ocrInput = $("ocrKeyInput");
+      if (ocrInput) {
+        ocrInput.value = localStorage.getItem(OCR_KEY) || "";
+        ocrInput.onchange = () => localStorage.setItem(OCR_KEY, ocrInput.value.trim());
+      }
+      const getOcrKey = () => (ocrInput?.value || "").trim();
+
+      async function ocrImage(file) {
+        let img = await readImageBase64(file);
+        let url = `data:${img.mimeType};base64,${img.data}`;
+        if (img.data.length * 0.75 > 1000000) { // free plan limit is 1 MB
+          const bmp = await createImageBitmap(file);
+          for (let k = Math.min(1, 2400 / bmp.width); ; k *= 0.85) {
+            const c = document.createElement("canvas");
+            c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+            const g = c.getContext("2d");
+            g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+            g.drawImage(bmp, 0, 0, c.width, c.height);
+            url = c.toDataURL("image/jpeg", 0.85);
+            if ((url.length - 23) * 0.75 <= 1000000) break;
+          }
+        }
+        const form = new FormData();
+        form.append("base64Image", url);
+        form.append("language", "auto");
+        form.append("OCREngine", "3");
+        form.append("isTable", "true");
+        const stop = new AbortController();
+        const timer = setTimeout(() => stop.abort(), 20000);
+        try {
+          const res = await fetch("https://api.ocr.space/parse/image", { method: "POST", headers: { apikey: getOcrKey() }, body: form, signal: stop.signal });
+          const data = await res.json();
+          if (!res.ok || data.IsErroredOnProcessing) throw new Error("OCR failed");
+          return (data.ParsedResults || []).map((r) => r.ParsedText || "").join("\n");
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // returns rows, or null when anything is doubtful (the image then goes to Gemini)
+      function parseOcrTable(text) {
+        const lines = String(text).split(/\r?\n/).map((l) => l.replace(/\t+$/, "")).filter((l) => l.trim()).map((l) => l.split("\t").map((c) => c.trim()));
+        const head = lines.findIndex((c) => c.some((x) => /client name|seller name/i.test(x)));
+        if (head < 0) return null;
+        const h = lines[head];
+        const nameAt = h.findIndex((x) => /client name|seller name/i.test(x));
+        const countAt = h.findIndex((x) => /count|shipments?/i.test(x));
+        const hubAt = h.findIndex((x) => /^hub/i.test(x));
+        const lhAt = h.findIndex((x) => /^(lh|route)$/i.test(x));
+        if (countAt < 0 || (lhAt < 0 && hubAt < 0)) return null;
+        const rows = [];
+        for (const cells of lines.slice(head + 1)) {
+          const last = cells[cells.length - 1];
+          if (cells.some((x) => /^(grand )?total$/i.test(x))) {
+            const sum = rows.reduce((t, r) => t + r.shipmentCount, 0);
+            return rows.length && /^\d+$/.test(last) && Number(last) === sum ? rows : null;
+          }
+          if (cells.length !== h.length || cells.some((x) => !x) || !/^\d+$/.test(cells[countAt])) return null;
+          const route = normalizeRoute(cells[lhAt >= 0 ? lhAt : hubAt]);
+          if (!/^EG-(Primary|Secondary)/i.test(route) || /warehouse|vpu-own/i.test(route)) return null;
+          rows.push({ sellerName: cells[nameAt], hub: hubAt >= 0 ? cells[hubAt] : "", route, shipmentCount: Number(cells[countAt]) });
+        }
+        return null; // no printed total, nothing to check against
+      }
+
       async function extractIndices(indices) {
         const inRange = (indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < fmFiles.length);
         if (!inRange.length) return showError("No valid images to extract (re-upload after a refresh).");
@@ -1451,7 +1512,27 @@
           'If nothing in the images shows the line, leave "zone" empty. Do NOT guess it from the seller name. ' +
           '"sellerName" must be ONLY the seller/store name exactly as shown, with no extra words. ' +
           'If there is a "Seller Arabic" column, copy its value for the row into "sellerArabic" and take "sellerName" from the "Client name" column. If there is an "LH" column, it is the line: use it as "route", never the warehouse in the "Hub" column. Copy the "Hub" cell into "hub" (empty if there is no such column). ' +
+          'If a row is blurry or you are not certain of its name or number, add "unsure":true to it. If a row may be hidden, cut off or unreadable, add "unsure":true to the last row of that image. If the image shows a printed total of the counts, add it as "imageTotal" on the first row of that image. ' +
           'Return ONLY JSON array of arrays: [[{"sellerName":"","sellerArabic":"","hub":"","route":"","zone":"","shipmentCount":0}]].';
+
+        let ocrOk = 0;
+        if (getOcrKey()) {
+          showNote("بيقرا الصور بـ OCR.space…");
+          await Promise.all(validIndices.map(async (idx) => {
+            try {
+              const rows = parseOcrTable(await ocrImage(fmFiles[idx]));
+              if (!rows) return;
+              fmRowsByFile[idx] = rows;
+              nextFailed.delete(idx);
+              queuedFm.delete(idx);
+              activeJob.queue.splice(activeJob.queue.indexOf(idx), 1);
+              activeJob.done++;
+              ocrOk++;
+            } catch {} // stays in the queue for Gemini
+          }));
+          rebuildFm();
+          if (activeJob.queue.length) showNote(`OCR خلص ${ocrOk} صورة. ${activeJob.queue.length} رايحة لـ Gemini…`);
+        }
 
         const worker = async () => {
         while (activeJob.queue.length) {
@@ -1460,8 +1541,8 @@
           const valid = [];
           for (const idx of batch) {
             try {
-              const img = await readImageBase64(fmFiles[idx]);
-              parts.push({ inlineData: img });
+              const img = await readImageBase64(fmFiles[idx], !!getOcrKey());
+              parts.push({ text: `Image ${valid.length + 1}:` }, { inlineData: img });
               valid.push(idx);
             } catch (e) {
               nextFailed.add(idx);
@@ -1470,6 +1551,7 @@
             }
           }
           if (!valid.length) { batch.forEach((i) => queuedFm.delete(i)); continue; }
+          parts.push({ text: `There are ${valid.length} image(s). Return exactly ${valid.length} inner array(s), one per image, in the same order.` });
           try {
             const parsed = await callGemini(parts);
             if (Array.isArray(parsed) && parsed.length === valid.length && Array.isArray(parsed[0])) {
@@ -1483,28 +1565,6 @@
             } else {
               valid.forEach((idx) => nextFailed.add(idx));
               activeJob.errors.push("Unrecognized Gemini response format.");
-            }
-            // automatic second look: ask only for the rows the first reading left out
-            if (valid.length === 1 && Array.isArray(fmRowsByFile[valid[0]])) {
-              const rows = fmRowsByFile[valid[0]];
-              try {
-                // up to 2 review rounds; stops early once a round changes nothing
-                for (let round = 0; round < 2; round++) {
-                const before = JSON.stringify(rows);
-                const more = await callGemini([...parts, { text: "These sellers were already extracted from the image: " + JSON.stringify(rows.map((r) => r?.sellerName)) +
-                  ". Look at the image again, row by row from top to bottom and including any message text. Return ONLY a flat JSON array, with the same fields, of the rows that are MISSING from that list, plus any listed row whose shipmentCount differs from the image (extracted counts: " + JSON.stringify(rows.map((r) => r?.shipmentCount)) + "). Return [] if all is correct." }]);
-                const have = new Set(rows.map((r) => normalizeSeller(r?.sellerName)));
-                (Array.isArray(more) ? more.flat() : []).forEach((r) => {
-                  const k = normalizeSeller(r?.sellerName);
-                  if (k && !have.has(k)) { have.add(k); rows.push(r); return; }
-                  const same = rows.filter((x) => normalizeSeller(x?.sellerName) === k);
-                  if (same.length === 1 && Number(r?.shipmentCount) > 0) same[0].shipmentCount = Number(r.shipmentCount);
-                });
-                if (JSON.stringify(rows) === before && rows.length) break;
-                }
-              } catch (e) {
-                activeJob.errors.push(`${fmFiles[valid[0]]?.name || valid[0]}: missing-row check failed, review this image.`);
-              }
             }
             valid.forEach((idx) => {
               if (Array.isArray(fmRowsByFile[idx]) && !fmRowsByFile[idx].length) {
@@ -1524,18 +1584,47 @@
           }
         }
         };
-        await Promise.all([worker(), worker(), worker()]);
+        await worker();
+        // one review only, in a single request, for the images that need it (results are already on screen)
+        const doubtful = validIndices.filter((i) => {
+          const rows = fmRowsByFile[i];
+          if (!Array.isArray(rows) || !rows.length) return false;
+          const total = Number(rows[0]?.imageTotal) || 0;
+          const sum = rows.reduce((t, r) => t + (Number(r?.shipmentCount) || 0), 0);
+          return rows.some((r) => r?.unsure === true) || (total > 0 && total !== sum);
+        }).slice(0, BATCH_SIZE);
+        if (doubtful.length) {
+          try {
+            showNote(`النتيجة ظهرت. بيراجع ${doubtful.length} صورة مش واضحة…`);
+            const parts = [{ text: prompt }];
+            for (const i of doubtful) {
+              parts.push({ text: "First reading of the next image, which may have wrong or missing rows: " + JSON.stringify(fmRowsByFile[i]) }, { inlineData: await readImageBase64(fmFiles[i], true) });
+            }
+            parts.push({ text: `Look carefully at these ${doubtful.length} enlarged image(s) again, row by row. Return exactly ${doubtful.length} inner array(s) with ALL rows of each image, in the same order.` });
+            let again = await callGemini(parts);
+            if (doubtful.length === 1 && Array.isArray(again) && !Array.isArray(again[0])) again = [again];
+            if (!Array.isArray(again) || again.length !== doubtful.length) throw new Error("bad format");
+            doubtful.forEach((i, k) => {
+              // never replace a reading with a shorter one
+              if (Array.isArray(again[k]) && again[k].length >= fmRowsByFile[i].length) fmRowsByFile[i] = again[k];
+              else activeJob.errors.push(`${fmFiles[i]?.name || i}: review returned fewer rows, check this image.`);
+            });
+            rebuildFm();
+          } catch (e) {
+            activeJob.errors.push("المراجعة ماتمتش، راجع الصور المش واضحة بإيدك: " + (e?.message || e));
+          }
+        }
         // second look: sellers that still have no line are searched for in the images again
         try {
           const isWh = (x) => /warehouse|vpu-own/i.test(String(x || ""));
           const lineOf = (x) => { const v = normalizeRoute(String(x || "").trim()); return !isWh(v) && (ALLOWED_ROUTES.includes(v) || /^EG-/i.test(v)) ? v : ""; };
           const items = [fmBaseRows, ...Object.values(fmRowsByFile)].flat().filter((it) => it && isWh(it.route) && !lineOf(it.zone));
-          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += 3) {
+          for (let i = 0; i < fmFiles.length && items.some((it) => !lineOf(it.zone)); i += BATCH_SIZE) {
             const names = [...new Set(items.filter((it) => !lineOf(it.zone)).map((it) => String(it.sellerName ?? it.seller)))];
             const parts = [{ text: "Find the rows of these sellers in the images: " + JSON.stringify(names) +
               ". For each, read EVERY column of the row and any heading that groups it, and report which delivery line (zone / route / area) it belongs to. Allowed lines: " + ALLOWED_ROUTES.join(" | ") +
               '. A warehouse name is not a line. Use "" if the images do not show it; never guess from the seller name. Return ONLY JSON array: [{"sellerName":"","zone":""}].' }];
-            for (const file of fmFiles.slice(i, i + 3)) parts.push({ inlineData: await readImageBase64(file) });
+            for (const file of fmFiles.slice(i, i + BATCH_SIZE)) parts.push({ inlineData: await readImageBase64(file) });
             const found = await callGemini(parts);
             (Array.isArray(found) ? found : []).forEach((f) => {
               const line = lineOf(f?.zone);
@@ -1556,7 +1645,7 @@
         if ($("fmExtractBtn")) $("fmExtractBtn").disabled = false;
         setPill("fmUploadStatus", activeJob.errors.length ? "error" : "done", activeJob.errors.length ? "Failed" : "Done");
         setPill("fmDashStatus", fmRows.length ? "done" : "error", fmRows.length ? "Done" : "Error");
-        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`Extracted ${fmRows.length} rows.`);
+        activeJob.errors.length ? showError(activeJob.errors.join("\n")) : showNote(`Extracted ${fmRows.length} rows.` + (getOcrKey() ? ` (OCR.space: ${ocrOk} image(s), the rest by Gemini)` : ""));
         activeJob = null;
       }
 
@@ -2751,8 +2840,6 @@
           try {
             n = await aiLinkSellers(u);
             reconcile({ parse: false, openTab: false });
-            const again = findUnmatchedNames(); // second look at whatever is still alone
-            if (again.fm.length && again.act.length) n += await aiLinkSellers(again);
             // whatever the AI left alone still gets the sound-alike rules
             aiFailed = true; n += localFuzzyLink(); aiFailed = false;
           } catch (x) {
