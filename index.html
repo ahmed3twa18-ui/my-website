@@ -9739,6 +9739,30 @@ function applyPusStationMappings(nodeRows, stations){
 applyPusStationMappings(PUS_STATIC_NC, PUS_STATIONS);
 /* END supplemental PUS mappings */
 
+/* Added LM node codes: [new code, existing station name]. Old codes stay; a code listed here moves to this station.
+   Linehaul and route are copied from a code the station already has. */
+const ADDED_LM_NC = [
+  ['DSB','EG-Sharqia-Fleet-Station'],['DSA','EG-Sharqia-Fleet'],
+  ['IMA','EG-Maadi-Fleet'],['IMB','EG-Maadi-Fleet-Station'],
+  ['INA','EG-Nasr City-Fleet'],['INB','EG-Nasr City-Fleet-Station'],
+  ['OMA','EG-Mohandessin-Fleet'],['OMB','EG-Mohandessin-Fleet-Station'],
+  ['OOA','EG-October-Fleet'],['OOB','EG-October-Fleet-Station'],
+  ['YAA','EG-Assiut-Fleet'],
+  ['AQA','EG-Qalyubia-Fleet'],['QBS','EG-Qalyubia-Fleet-Station'],
+  ['DDA','EG-Dakahlia-Fleet'],['DDB','EG-Dakahlia-Fleet-Station'],
+  ['AAA','EG-Alexandria-Fleet'],['ACS','EG-Alexandria-Fleet-Station']
+];
+/* the older code of each station, used as the template */
+const LM_BASE_NC = {'Sharqia':['SAO','SBS'],'Maadi':['MAO','MBS'],'Nasr City':['NAO','NBS'],'Mohandessin':['HAO','HBS'],'October':['OAO','OBS'],'Assiut':['YAO','YBS'],'Qalyubia':['QAO','QBS'],'Dakahlia':['DAO','DBS'],'Alexandria':['AAO','ACS']};
+ADDED_LM_NC.forEach(([c, station]) => {
+  if(PUS_STATIC_NC.some(r => r.c === c)) return;
+  const area = Object.keys(LM_BASE_NC).find(a => station.indexOf('EG-' + a + '-') === 0);
+  const codes = LM_BASE_NC[area] || [];
+  const order = station.endsWith('-Station') ? [codes[1], codes[0]] : codes;
+  const base = order.map(k => PUS_STATIC_NC.find(r => r.c === k)).find(Boolean) || {};
+  PUS_STATIC_NC.push({c:c, n:station, c2:c, l:base.l || '', r:base.r || '', t:base.t || 'Fleet'});
+});
+
 let PUS_EXP_ROWS = [];
 let PUS_EXP_META = {fileName:'', count:0, updatedAt:''};
 let PUS_DL_DONE = {};
@@ -10202,6 +10226,11 @@ const LM_HUBS = [
   {label:'EG-Senbellawein-Station', codes:[{c:'DAY',k:'Station',rep:'EG-Dakahlia-Senbellawein-Station'}]},
   {label:'EG-Bilbeis-Station', codes:[{c:'SAY',k:'Station',rep:'EG-Sharqia-Bilbeis-Station'}]}
 ];
+ADDED_LM_NC.forEach(([c, station]) => {
+  LM_HUBS.forEach(h => { if(h.codes.some(x => x.c === c && x.rep !== station)) h.codes = h.codes.filter(x => x.c !== c); });
+  const hub = LM_HUBS.find(h => h.codes.some(x => x.rep === station));
+  if(hub && !hub.codes.some(x => x.c === c)) hub.codes.push({c:c, k:station.endsWith('-Station') ? 'Fleet Station' : 'Fleet', rep:station});
+});
 const LM_CODE_MAP = new Map();
 LM_HUBS.forEach((h, i) => h.codes.forEach(c => LM_CODE_MAP.set(c.c, {i:i, k:c.k, rep:c.rep})));
 
