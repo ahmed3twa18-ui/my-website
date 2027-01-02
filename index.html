@@ -5579,7 +5579,7 @@ body{background:#fafafa}
   <div class="card">
     <h3>Stations ready for Linehaul (lit green in the Dashboard)</h3>
     <p class="sub" style="margin:0 0 10px;text-align:center">Keep HMT open with the helper active. Press <b>Dispatch</b> beside a station: the bot opens In House &gt; Line Haul Movements, presses CREATE, opens the MOVABLE UNITS tab and adds all the MUs of that station.</p>
-    <div class="row" style="margin:0 0 10px;justify-content:center"><button id="dlOpen">Open Line Hauls in HMT</button><button id="dlLF">Link file (optional)</button><button id="dlCopyH" data-helper>Copy helper code (v4.0)</button><button class="botstop" type="button" onclick="hmtStopBot((t)=>{$('dlMsg').textContent=t})">■ Stop bot</button></div>
+    <div class="row" style="margin:0 0 10px;justify-content:center"><button id="dlOpen">Open Line Hauls in HMT</button><button id="dlLF">Link file (optional)</button><button id="dlCopyH" data-helper>Copy helper code</button><button class="botstop" type="button" onclick="hmtStopBot((t)=>{$('dlMsg').textContent=t})">■ Stop bot</button></div>
     <div id="dlLink" style="margin:6px 0;font-size:13px;color:var(--mute);text-align:center"></div>
     <div id="dlMsg" style="min-height:20px;margin:6px 0;color:var(--mute);text-align:center"></div>
     <div id="dlList" style="display:grid;gap:8px"></div>
@@ -5743,7 +5743,7 @@ body{background:#fafafa}
   <div class="card">
     <h3>Add MU</h3>
     <p style="margin:0 0 10px;color:var(--mute)">Paste the trackings and send them. Then in HMT open In house &gt; Movable unit, open the MU you want, and press <b>Start Add</b> in the HMT helper.</p>
-    <div class="row" style="margin:0 0 12px"><button id="muaCode" data-helper>Copy helper code (all buttons)</button><button id="muaOpen">1. Open HMT</button></div>
+    <div class="row" style="margin:0 0 12px"><button id="muaCode" data-helper>Copy helper code</button><button id="muaOpen">1. Open HMT</button></div>
     <textarea id="muaT" placeholder="2. Paste trackings here (one per line)"></textarea>
     <div id="muaMsg" style="min-height:20px;margin:6px 0;color:var(--mute)"></div>
     <div class="row"><button class="p" id="muaSend">3. Send trackings to HMT</button></div>
@@ -5758,7 +5758,7 @@ body{background:#fafafa}
   <div class="card">
     <h3>Remove MU Packages</h3>
     <p style="margin:0 0 10px;color:var(--mute)">Paste the trackings and send them. Then in HMT open In house &gt; Movable unit, open the MU you want, and press <b>Start Remove</b> in the HMT helper.</p>
-    <div class="row" style="margin:0 0 12px"><button id="murCode" data-helper>Copy helper code (all buttons)</button><button id="murOpen">1. Open HMT</button></div>
+    <div class="row" style="margin:0 0 12px"><button id="murCode" data-helper>Copy helper code</button><button id="murOpen">1. Open HMT</button></div>
     <textarea id="murT" placeholder="2. Paste trackings here (one per line)"></textarea>
     <div id="murMsg" style="min-height:20px;margin:6px 0;color:var(--mute)"></div>
     <div class="row"><button class="p" id="murSend">3. Send trackings to HMT</button></div>
