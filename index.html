@@ -3449,7 +3449,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.6
+// @version      6.8
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3466,7 +3466,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.6';
+  const VER = '6.8';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4069,11 +4069,16 @@
   }
   async function runLh(mode) {
     if (running) return;
-    const recv = mode === 'lhrm';
+    const add = mode === 'lhadd', recv = mode === 'lhrm' || add;
     qMode = recv ? 'rm' : 'lh';
     if (recv ? !isRecvLh() : !isDispLh()) {
       say(recv ? 'Open the Receive Linehaul scan page (#/receive/linehauls/.../scan) first.' : 'Open the Linehaul edit page (#/dispatch/linehauls/.../edit) first.');
       sendTool({ type: 'hmt-done', stopped: true }); return;
+    }
+    // Add on the Receive Linehaul page: only while HMT's ADD MODE switch is on
+    if (add) {
+      const sw = document.querySelector('mat-slide-toggle input,input[role=switch],[role=switch]');
+      if (!sw || !(sw.checked || sw.getAttribute('aria-checked') === 'true')) { say('Turn ADD MODE on, then send again.'); sendTool({ type: 'hmt-done', stopped: true }); return; }
     }
     const raw = $$('hxq').value;
     let list = (raw.match(/mu_[A-Za-z0-9 _-]+?_\d+/gi) || raw.match(/mu_[^\r\n(\t]+/gi) || []).map(x => x.trim());
@@ -4083,7 +4088,7 @@
     running = true; stop = false;
     for (let i = 0; i < list.length && !stop; i++) {
       say((i + 1) + '/' + list.length + ' ' + list[i] + ' ...');
-      const r = await processLhOne(list[i], mode);
+      const r = await processLhOne(list[i], add ? 'lh' : mode);
       r.kind = mode; results.push(r);
       say('   ' + (r.user || 'Failed') + (r.note ? '  ' + r.note : ''));
       sendTool({ type: 'hmt-result', row: r, i: i + 1, n: list.length });
@@ -4599,7 +4604,9 @@
   }
   function onQueue(d) {
     linked = true;
-    const mode = d.mode === 'dlh' ? 'lh' : (d.mode || 'exc');
+    // Every open HMT tab gets the command: only a free tab on the right Linehaul page may answer, the others stay silent
+    if (d.auto && (d.mode === 'rm' || d.mode === 'lhrm' || d.mode === 'lhadd' || d.mode === 'lh') && (running || !(d.mode === 'lh' ? isDispLh() : isRecvLh()))) return;
+    const mode = d.mode === 'dlh' ? 'lh' : d.mode === 'lhadd' ? 'rm' : (d.mode || 'exc');
     sendTool({ type: 'hmt-ack', n: d.list.length, id: d.id, mode: mode, v: VER });
     if (d.id && d.id === lastId) return;
     lastId = d.id || null;
@@ -4614,7 +4621,7 @@
     say('Received ' + d.list.length + ' trackings from the tool.');
     // VDO station list from the tool: only open the Linehauls list. Never press CREATE and never scan station names.
     if (d.mode === 'dlh' && d.hub) { location.hash = '#/dispatch/linehauls'; say('VDO ' + d.hub + ': ' + d.list.length + ' station(s) listed. Nothing was created.'); sendTool({ type: 'hmt-done', mode: 'lh', stopped: false }); return; }
-    if (d.mode === 'dlh') runDispatchLinehaul(d); else if (d.auto && d.mode === 'rm') runLh('lhrm'); else if (d.mode === 'lh' || d.mode === 'lhrm') { if (d.auto) runLh(d.mode); else say('Press ' + (d.mode === 'lh' ? 'Start Add Linehaul' : 'Start Remove MU') + '.'); } else if (d.auto && d.mode !== 'rm' && d.mode !== 'add' && d.mode !== 'recv' && d.mode !== 'ihp') startRun(d.mode); else say('Open the Movable unit, then press ' + (d.mode === 'rm' ? 'Start Remove' : d.mode === 'add' ? 'Start Add' : d.mode === 'recv' ? 'Start Receive' : d.mode === 'ihp' ? 'Start In house' : d.mode === 'mu' ? 'Start MU check' : 'Start') + '.');
+    if (d.mode === 'lhadd') runLh('lhadd'); else if (d.mode === 'dlh') runDispatchLinehaul(d); else if (d.auto && d.mode === 'rm') runLh('lhrm'); else if (d.mode === 'lh' || d.mode === 'lhrm') { if (d.auto) runLh(d.mode); else say('Press ' + (d.mode === 'lh' ? 'Start Add Linehaul' : 'Start Remove MU') + '.'); } else if (d.auto && d.mode !== 'rm' && d.mode !== 'add' && d.mode !== 'recv' && d.mode !== 'ihp') startRun(d.mode); else say('Open the Movable unit, then press ' + (d.mode === 'rm' ? 'Start Remove' : d.mode === 'add' ? 'Start Add' : d.mode === 'recv' ? 'Start Receive' : d.mode === 'ihp' ? 'Start In house' : d.mode === 'mu' ? 'Start MU check' : 'Start') + '.');
   }
   window.addEventListener('message', e => {
     const d = e.data;
@@ -4823,11 +4830,11 @@
   };
   // route name compared without vowels or doubled letters: Mohandissen = Mohandesein, Shubra = Shoubra
   const skel = (w) => w.toLowerCase().replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
-  const routeOf = (station) => station.replace(/\b(EG|VDO|Flex|Own|Station|6TH)\b/gi, " ").replace(/[^a-z0-9]/gi, "");
+  const routeOf = (station) => station.replace(/\b(EG|VDO|Flex|Own|Station|6TH|Marketplace)\b/gi, " ").replace(/[^a-z0-9]/gi, "");
   const sameRoute = (subject, station) => {
     const key = skel(routeOf(station));
     const words = subject.replace(/^.*?daily\s+handover/i, "").split(/[^a-z0-9]+/i).filter(Boolean);
-    return !!key && words.some((w, k) => [w, w + (words[k + 1] || "")].some((x) => skel(x) === key || (/^alex/i.test(x) && /^alex/i.test(routeOf(station)))));
+    return !!key && words.some((w, k) => [1, 2, 3, 4].map((n) => words.slice(k, k + n).join("")).some((x) => skel(x) === key || (/^alex/i.test(x) && /^alex/i.test(routeOf(station)))));
   };
   const handoverMail = async (mu) => {
     const station = (results.find((r) => r.mus.includes(mu)) || {}).station || "";
@@ -4884,7 +4891,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.6 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.8 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
@@ -5723,6 +5730,8 @@ body{background:#fafafa}
     <div id="rmLink" style="margin:6px 0;font-size:13px;color:var(--mute)"></div><div id="rmMsg" style="min-height:20px;margin:6px 0;color:var(--mute)"></div>
     <details style="margin:0 0 10px"><summary style="cursor:pointer;color:var(--mute)">Show helper code (if Copy does not work)</summary><textarea id="rmCode" readonly style="height:140px"></textarea></details>
     <div class="row"><button class="p" id="rmSend">4. Send MUs to HMT</button><button class="botstop" type="button" onclick="hmtStopBot(setRmMsg)">■ Stop bot</button></div>
+    <textarea id="rmA" placeholder="MUs to ADD to the same Line Haul page (one per line)"></textarea>
+    <div class="row"><button class="p" id="rmAddBtn">Add MUs to Line Haul</button></div>
   </div>
   <div class="card">
     <h3>Remove MU Results</h3>
@@ -6435,6 +6444,19 @@ function rmInit(){
     window.postMessage({type:'mu-bridge-ping'},'*');
     go();EXT=setInterval(go,1500);
     setRmMsg('Sending '+l.length+' MUs to HMT Receive Linehaul...');
+  };
+  $('rmAddBtn').onclick=()=>{
+    const l=parseMUs($('rmA').value);
+    if(!l.length){setRmMsg('Paste the MUs to add first.',1);return}
+    const id=String(Date.now());let k=0;EXACK=false;clearInterval(EXT);RMHQID=id;
+    if(LF)lfRead().then(o=>{o.q={mode:'lhadd',list:l,id:id,auto:true};return lfWrite(o)}).catch(()=>setRmMsg('Could not write the link file. Press Link file again.',1));
+    const go=()=>{if(EXACK){clearInterval(EXT);return}
+      if(++k>40){clearInterval(EXT);setRmMsg('No answer from HMT. Keep the HMT Receive Linehaul scan tab open with the helper active, then send again.',1);return}
+      if(HW&&!HW.closed){try{HW.postMessage({type:'hmt-queue',mode:'lhadd',list:l,id:id,auto:true},HMT_ORIGIN)}catch(e){}}
+      window.postMessage({type:'mu-bridge-queue',mode:'lhadd',list:l,id:id,auto:true},'*')};
+    window.postMessage({type:'mu-bridge-ping'},'*');
+    go();EXT=setInterval(go,1500);
+    setRmMsg('Sending '+l.length+' MUs to add...');
   };
   $('rmCopyR').onclick=()=>copyText(RMHR.map(r=>[r.tr,r.user,r.at,r.note].join('\t')).join('\n'),RMHR.length+' rows copied.');
   $('rmDl').onclick=()=>{if(!RMHR.length){setRmMsg('No results yet.',1);return}const ws=XLSX.utils.aoa_to_sheet([['Movable Unit #','Status','Time','Note']].concat(RMHR.map(r=>[r.tr,r.user||'Failed',r.at,r.note])));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Remove_MU');XLSX.writeFile(wb,'Remove_MUs_'+new Date().toISOString().slice(0,10)+'.xlsx')};
@@ -10846,7 +10868,7 @@ function dispatchLinehaul(key){
 function dlInit(){
   const o = $('dlOpen'); if(o) o.onclick = () => { HW = window.open('https://hmt-services.jumia.com/#/dispatch/linehauls', 'hmt_linehaul'); lhLink('HMT opened. Keep this tab open, then press Dispatch beside a station.'); };
   const f = $('dlLF'); if(f) f.onclick = () => $('exLF').click();
-  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.6) copied. Replace your Tampermonkey script with it once.');
+  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.8) copied. Replace your Tampermonkey script with it once.');
   renderDispatchLh();
 }
 
@@ -11269,7 +11291,7 @@ document.addEventListener('click',e=>{
   e.stopImmediatePropagation();
   const code=HC(),label=b.dataset.label||(b.dataset.label=b.textContent);
   const old=()=>{const t=document.createElement('textarea');t.value=code;t.style.cssText='position:fixed;left:-9999px';document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand('copy')}catch(x){}t.remove();return r};
-  const done=ok=>{b.textContent=ok?'Copied 6.6 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
+  const done=ok=>{b.textContent=ok?'Copied 6.8 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(()=>done(true),()=>done(old()));else done(old());
 },true);
 </~script>
