@@ -3449,7 +3449,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.5
+// @version      6.6
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3466,7 +3466,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.5';
+  const VER = '6.6';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4523,7 +4523,22 @@
     dest.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
     vPress(await vNeedIt(() => vAll('li,div,span,md-option,mat-option,[role=option]').find(e => !e.children.length && vTxt(e).trim() === 'EG-Network Hub' && e.getBoundingClientRect().top > dest.getBoundingClientRect().top), 'EG-Network Hub in the list'));
     await vIdle();
+    await vUpdateRoute();
     await vPressReady();
+  }
+  // HMT may ask "UPDATE ROUTE" after the hub is chosen: press PROCEED only if it names EG-Network Hub
+  async function vUpdateRoute() {
+    const ask = () => {
+      const btn = vAll('button').find(e => /^proceed$/i.test(vTxt(e).trim()));
+      for (let i = 0, box = btn; box && i < 5; i++, box = box.parentElement) if (/update route/i.test(box.textContent)) return { btn, box };
+      return null;
+    };
+    const d = await waitFor(ask, 6000);
+    if (!d) return;
+    if (!d.box.textContent.includes('EG-Network Hub')) throw new Error('UPDATE ROUTE shows another hub, not pressed');
+    vSay('   UPDATE ROUTE: press PROCEED'); vPress(d.btn);
+    if (!(await waitFor(() => !ask(), 30000))) throw new Error('UPDATE ROUTE box did not close');
+    await vIdle();
   }
   async function vPressReady() {
     const btn = await vNeedIt(() => { const b = vBtn(/^(check|done)?\s*ready$/i); return b && !b.disabled && b; }, 'enabled Ready button');
@@ -4869,7 +4884,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.5 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.6 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
@@ -10831,7 +10846,7 @@ function dispatchLinehaul(key){
 function dlInit(){
   const o = $('dlOpen'); if(o) o.onclick = () => { HW = window.open('https://hmt-services.jumia.com/#/dispatch/linehauls', 'hmt_linehaul'); lhLink('HMT opened. Keep this tab open, then press Dispatch beside a station.'); };
   const f = $('dlLF'); if(f) f.onclick = () => $('exLF').click();
-  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.5) copied. Replace your Tampermonkey script with it once.');
+  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.6) copied. Replace your Tampermonkey script with it once.');
   renderDispatchLh();
 }
 
@@ -11254,7 +11269,7 @@ document.addEventListener('click',e=>{
   e.stopImmediatePropagation();
   const code=HC(),label=b.dataset.label||(b.dataset.label=b.textContent);
   const old=()=>{const t=document.createElement('textarea');t.value=code;t.style.cssText='position:fixed;left:-9999px';document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand('copy')}catch(x){}t.remove();return r};
-  const done=ok=>{b.textContent=ok?'Copied 6.5 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
+  const done=ok=>{b.textContent=ok?'Copied 6.6 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(()=>done(true),()=>done(old()));else done(old());
 },true);
 </~script>
