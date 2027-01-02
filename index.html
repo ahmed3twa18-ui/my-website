@@ -3449,7 +3449,7 @@
 <script type="text/plain" id="vdoHelperSrc">// ==UserScript==
 // @name         HMT Exception Reader (read only)
 // @namespace    mu-receive
-// @version      6.4
+// @version      6.5
 // @description  Read only, EXCEPT the two buttons Start Remove / Start Add (they act only when you press them and confirm the MU name). Exception tab: for each tracking, read who put it in exception. MU Provider Check: read where each movable unit is to be dispatched and its package count. For each tracking: bulk-search it in Overview > Packages, open History, and read who put it in exception. It never edits or submits anything.
 // @match        https://hmt-services.jumia.com/*
 // @match        https://mail.google.com/*
@@ -3466,7 +3466,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const VER = '6.4';
+  const VER = '6.5';
   const ON_HMT = location.hostname === 'hmt-services.jumia.com';
   const HAS_GM = typeof GM_setValue === 'function' && typeof GM_addValueChangeListener === 'function';
   if (location.hostname === 'mail.google.com') {
@@ -4470,7 +4470,7 @@
     const leaf = vAll('span,div,p,a,td').filter(e => !e.children.length).find(e => vTxt(e).trim().split(/\s+\(/)[0] === mu);
     let box = leaf;
     for (let i = 0; box && i < 6; i++, box = box.parentElement) {
-      const state = (box.innerText.match(/\b(Draft|Ready)\s*-/) || [])[1];
+      const state = (box.innerText.match(/\b(Draft|Ready)\b(?=[ \t]*(?:-|\r?$))/m) || [])[1];
       const check = box.querySelector('input[type=checkbox],mat-checkbox,[role=checkbox]');
       if (state && check && (box.innerText.match(/mu_/g) || []).length === 1) return { state, check, box, hub: /EG-Network Hub\s*$/m.test(box.innerText), empty: /\(0 packages?\)/i.test(box.innerText) };
     }
@@ -4869,7 +4869,7 @@
     let tries = 0;
     clearInterval(timer);
     const push = () => {
-      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.4 not replying)"); return; }
+      if (++tries > 30) { clearInterval(timer); status("Error (helper 6.5 not replying)"); return; }
       window.postMessage({ type: "mu-bridge-queue", ...msg }, "*");
       if (win && !win.closed) win.postMessage({ type: "hmt-queue", ...msg }, HMT);
       if (tries === 8 && (!win || win.closed)) {
@@ -10831,7 +10831,7 @@ function dispatchLinehaul(key){
 function dlInit(){
   const o = $('dlOpen'); if(o) o.onclick = () => { HW = window.open('https://hmt-services.jumia.com/#/dispatch/linehauls', 'hmt_linehaul'); lhLink('HMT opened. Keep this tab open, then press Dispatch beside a station.'); };
   const f = $('dlLF'); if(f) f.onclick = () => $('exLF').click();
-  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.4) copied. Replace your Tampermonkey script with it once.');
+  const c = $('dlCopyH'); if(c) c.onclick = () => copyText(HC(), 'Helper code (6.5) copied. Replace your Tampermonkey script with it once.');
   renderDispatchLh();
 }
 
@@ -11254,7 +11254,7 @@ document.addEventListener('click',e=>{
   e.stopImmediatePropagation();
   const code=HC(),label=b.dataset.label||(b.dataset.label=b.textContent);
   const old=()=>{const t=document.createElement('textarea');t.value=code;t.style.cssText='position:fixed;left:-9999px';document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand('copy')}catch(x){}t.remove();return r};
-  const done=ok=>{b.textContent=ok?'Copied 6.4 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
+  const done=ok=>{b.textContent=ok?'Copied 6.5 ✓':'Copy blocked: use Download helper';setTimeout(()=>{b.textContent=label},3000)};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code).then(()=>done(true),()=>done(old()));else done(old());
 },true);
 </~script>
